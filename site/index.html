@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NioRadar · AI & Bán dẫn</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f9;color:#142138;font:16px/1.5 "Segoe UI",sans-serif}
+main{max-width:1070px;margin:auto;padding:0 5% 60px}
+header,nav,article,.line{display:flex;align-items:center;gap:14px}
+header,.line{justify-content:space-between}
+header{padding:24px 0}
+strong{font-size:25px;letter-spacing:-1px}
+strong:before{content:"◉";color:#087967;margin-right:8px}
+small,time,footer{font-size:13px;color:#52647b}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #dae0e8;border-radius:10px;padding:9px 14px;min-height:43px}
+button,select{cursor:pointer}
+button:hover,select:hover{border-color:#087967}
+button[aria-pressed=true]{background:#123c39;color:white}
+section{position:relative;background:#101f38;color:white;border-radius:21px;padding:32px 36px;overflow:hidden;isolation:isolate}
+svg{position:absolute;right:-38px;top:50%;transform:translateY(-50%);width:39%;z-index:-1}
+h1{font-size:clamp(22px,3vw,32px);max-width:68%;line-height:1.32;letter-spacing:-.6px;margin:15px 0 22px}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+section b{font: bold 13px monospace;color:#6cf2ce;letter-spacing:2px}
+section small{color:#c0d1eb}
+nav{margin:26px 0 18px;gap:7px;flex-wrap:wrap}
+input{margin-left:auto;width:200px}
+.line{padding-bottom:12px;border-bottom:2px solid #17243a}
+article{padding:20px 0;border-bottom:1px solid #dce1ea}
+article div{flex:1}
+article a{display:block;font-size:18px;font-weight:600;line-height:1.42;margin-top:6px}
+article button{font-size:23px;padding:2px;width:44px}
+article span{font-size:12px;font-weight:700;color:#006e59;background:#d8f4ea;border-radius:5px;padding:3px 7px;margin-right:9px}
+span.chip{color:#4543a4;background:#e6e6ff}
+footer{text-align:center;padding-top:30px}
+@media(max-width:780px){input{width:100%;order:5}nav button,select{font-size:14px;padding:7px 10px}header small{text-align:right;max-width:155px}section{padding:23px}svg{opacity:.32;width:65%}h1{max-width:100%}article a{font-size:16px}article{gap:8px}}
+</style>
+<main>
+<header><strong>NioRadar</strong><small id="stamp"></small></header>
+<section>
+<svg viewBox="-160 -160 320 320" aria-hidden="true">
+<defs><linearGradient id="beam"><stop stop-color="#53ffce" stop-opacity=".02"/><stop offset="1" stop-color="#53ffce" stop-opacity=".65"/></linearGradient></defs>
+<g fill="none" stroke="#346071"><circle r="145"/><circle r="110"/><circle r="75"/><circle r="40"/><path d="M-155 0H155M0 -155V155M-105 -105L105 105M-105 105L105 -105"/></g>
+<path fill="url(#beam)" d="M0 0L0 -145A145 145 0 0 1 130 -64Z"/><path stroke="#65ffdc" stroke-width="2" d="M0 0L130 -64"/>
+<g fill="#67ffdc"><circle cx="56" cy="-45" r="5"/><circle cx="-50" cy="28" r="4"/><circle cx="18" cy="92" r="3"/><circle r="6"/></g>
+</svg>
+<b id="label">AI & BÁN DẪN</b>
+<h1><a id="lead" target="_blank" rel="noopener"></a></h1>
+<small id="by"></small>
+</section>
+<nav aria-label="Chủ đề">
+<button>Tất cả</button><button>AI</button><button>Chip</button><button>★ Đã lưu</button>
+<input type="search" id="query" placeholder="Tìm bài, nguồn tin…" aria-label="Tìm kiếm">
+<select id="lang" aria-label="Ngôn ngữ"><option value="">Mọi ngôn ngữ</option><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+</nav>
+<div class="line"><b id="count" aria-live="polite"></b><small>Mới nhất trước ↓</small></div>
+<div id="list"></div>
+<footer>NioRadar · Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</footer>
+</main>
+<script src="news.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+const fmt=t=>new Date(t*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+$('stamp').textContent='Cập nhật '+fmt(news.updated)
+let saved=[],tab=0
+try{saved=JSON.parse(localStorage.radarSaved||'[]');$('lang').value=localStorage.radarLang||''}catch{}
+const buttons=[...document.querySelectorAll('nav button')]
+buttons.forEach((b,i)=>b.onclick=()=>{tab=i;render()})
+const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')
+function render(){
+ const lang=$('lang').value,q=clean($('query').value.trim())
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))
+ const rows=(tab===3?saved:news.items).filter(x=>
+ (!lang||lang===(x.vi?'vi':'en'))&&
+ (tab===0||tab===3||x.tags.includes(buttons[tab].textContent))&&
+ clean(x.title+' '+x.source).includes(q))
+ const first=rows[0]
+ document.querySelector('section').hidden=!first
+ if(first){
+ $('label').textContent=(tab===3?'ĐÃ LƯU':'MỚI NHẤT')+'  /  '+first.tags.join(' + ').toUpperCase()
+ $('lead').textContent=first.title+' ↗'
+ $('lead').href=first.url
+ $('by').textContent=first.source+'  ·  '+fmt(first.date)
+ }
+ $('count').textContent=rows.length+' bài viết'
+ $('list').textContent=first?'':tab===3&&!saved.length?'Nhấn ☆ bên cạnh bài viết để lưu lại.':'Không có bài phù hợp. Hãy thử đổi bộ lọc.'
+ for(const x of rows){
+ const row=document.createElement('article')
+ row.innerHTML='<div><span></span><small></small><a target="_blank" rel="noopener"></a></div><button></button>'
+ const [tag,meta,a,b]=row.querySelectorAll('span,small,a,button')
+ tag.textContent=x.tags.join(' + ')
+ if(x.tags.includes('Chip'))tag.className='chip'
+ meta.textContent=x.source+' · '+fmt(x.date)
+ a.href=x.url;a.textContent=x.title
+ const found=saved.some(y=>y.url===x.url)
+ b.textContent=found?'★':'☆'
+ b.setAttribute('aria-pressed',found)
+ b.setAttribute('aria-label',(found?'Bỏ lưu ':'Lưu ')+x.title)
+ b.onclick=()=>{
+ const next=found?saved.filter(y=>y.url!==x.url):[x,...saved].sort((a,b)=>b.date-a.date)
+ try{localStorage.radarSaved=JSON.stringify(next);saved=next;render()}catch{alert('Không thể lưu. Hãy kiểm tra bộ nhớ trình duyệt.')}
+ }
+ $('list').append(row)
+ }
+}
+$('query').oninput=render
+$('lang').onchange=()=>{try{localStorage.radarLang=$('lang').value}catch{}render()}
+render()
+</script>
+</html>
