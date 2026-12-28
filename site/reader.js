@@ -50,25 +50,37 @@ function write(key, value) {
   try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
 
+function isWebAddress(link) {
+  try {
+    const url = new URL(link);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch { return false; }
+}
+
 function stories(rows) {
   if (!Array.isArray(rows)) return [];
   const seen = new Set();
   return rows.filter(x => {
     if (!x || typeof x.title !== 'string' || !x.title.trim() || typeof x.source !== 'string' ||
         !Array.isArray(x.tags) || !Number.isFinite(new Date(x.date * 1000).getTime()) ||
-        typeof x.url !== 'string' || !/^https:\/\/[^/\s]/i.test(x.url) || seen.has(x.url)) return false;
+        typeof x.url !== 'string' || !/^https:\/\/[^/\s]/i.test(x.url) || !isWebAddress(x.url) || seen.has(x.url)) return false;
     seen.add(x.url);
     return true;
   }).sort((a, b) => b.date - a.date);
 }
 
 function bookmarks() {
-  try { return stories(JSON.parse(read('radarSaved') || '[]')); } catch { return []; }
+  try {
+    const lookup = new Map(feed.map(x => [x.url, x]));
+    const archived = stories(JSON.parse(read('radarSaved') || '[]'));
+    return archived.map(x => lookup.get(x.url) || x);
+  } catch { return []; }
 }
 
-const feed = typeof news === 'undefined' ? [] : stories(news.items);
-const updated = feed.length ? news.updated : 0;
+let feed = typeof news === 'undefined' ? [] : stories(news.items);
+let updated = feed.length ? news.updated : 0;
 let saved = bookmarks();
+let openStory = null;
 let inSaved = false;
 let topic = '';
 let source = '';
@@ -78,12 +90,62 @@ let results = [];
 let selected = 0;
 let highlights = [];
 let timer;
+// This filter refers to the original source only. All new stories are in Vietnamese.
 function preferredLanguage() {
-  const lang = read('radarLang');
+  const lang = read('radarOrigin');
   return ['vi', 'en'].includes(lang) ? lang : '';
 }
 $('lang').value = preferredLanguage();
-$('stamp').textContent = updated ? 'Cập nhật ' + formatTime(updated) : 'Chưa có dữ liệu';
+
+function updateStamp() {
+  $('stamp').textContent = updated ? 'Cập nhật ' + formatTime(updated) : 'Chưa có dữ liệu';
+}
+
+function syncBookmarks() {
+  saved = bookmarks();
+  if (saved.length) write('radarSaved', JSON.stringify(saved));
+}
+
+async function refresh() {
+  const button = $('refresh');
+  if (button.disabled) return;
+  if (location.protocol === 'file:') {
+    location.reload();
+    return;
+  }
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const url = new URL('news.js', document.baseURI);
+    url.searchParams.set('v', Date.now());
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('Network');
+    // Strict JSON only. Never evaluate downloaded code on refresh.
+    const data = JSON.parse((await response.text()).replace(/^\s*const\s+news\s*=\s*/, ''));
+    const latest = stories(data.items);
+    if (!Number.isFinite(data.updated) || !latest.length ||
+        latest.length !== data.items.length || !latest.every(hasSummary)) throw new Error('Data');
+    if (data.updated < updated) throw new Error('Older');
+    const known = new Set(feed.map(x => x.url));
+    const added = latest.filter(x => !known.has(x.url)).length;
+    feed = latest;
+    updated = data.updated;
+    syncBookmarks();
+    updateStamp();
+    renderTrends();
+    render(false);
+    notify(added ? 'Đã cập nhật ' + added + ' bài mới' : 'Đã kiểm tra, chưa có bài mới');
+  } catch {
+    notify('Chưa tải được tin mới. Vẫn giữ bản tin hiện tại.');
+  } finally {
+    clearTimeout(timeout);
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+}
+$('refresh').onclick = refresh;
 
 function notify(text) {
   clearTimeout(timer);
@@ -113,7 +175,7 @@ function paintSave(button, story) {
   button.setAttribute('aria-label', label + ' ' + story.title);
   button.title = label;
   button.replaceChildren(icon('bookmark'));
-  if (button === $('saveLead')) button.append(node('span', '', on ? 'Đã lưu' : label));
+  if (button === $('saveLead') || button === $('saveStory')) button.append(node('span', '', on ? 'Đã lưu' : label));
   button.onclick = () => {
     const current = bookmarks();
     const next = on ? current.filter(x => x.url !== story.url) : stories([story, ...current]);
@@ -123,11 +185,12 @@ function paintSave(button, story) {
     }
     saved = next;
     notify(on ? 'Đã bỏ lưu bài viết' : 'Đã lưu bài viết');
+    if (openStory) paintSave($('saveStory'), openStory);
     if (inSaved) {
       const index = [...document.querySelectorAll('article .save')].indexOf(button);
       render(false);
       const remaining = document.querySelectorAll('article .save');
-      (remaining[Math.min(index, remaining.length - 1)] || $('reset')).focus({preventScroll:true});
+      if (!openStory) (remaining[Math.min(index, remaining.length - 1)] || $('reset')).focus({preventScroll:true});
     } else {
       paintSavedCount();
       document.querySelectorAll('article .save').forEach((b, i) => paintSave(b, results[i]));
@@ -146,6 +209,7 @@ window.addEventListener('storage', event => {
   if (event.key === 'radarSaved' || event.key === null) {
     saved = bookmarks();
     render(false);
+    if (openStory) paintSave($('saveStory'), openStory);
   }
 });
 
@@ -154,7 +218,8 @@ const marks = new Map([
   ['Tom’s Hardware', ['TH', '#c83127']], ['NVIDIA', ['N', '#537d00']],
   ['Vietnam.vn', ['VN','#ba283c']], ['GenK.vn', ['G', '#d8223b']],
   ['Kenh14', ['14','#da5a10']], ['Znews', ['Z','#047bad']],
-  ['Báo Dân trí', ['DT','#158254']], ['Báo Tuổi Trẻ', ['TT','#dd2233']]
+  ['Dân trí', ['DT','#158254']], ['Tuổi Trẻ', ['TT','#d8223b']],
+  ['Thanh Niên', ['TN','#0675bc']], ['GenK', ['G','#d8223b']]
 ]);
 function avatar(name) {
   const colors = ['#2a609f','#7554a8','#067474','#465779','#a94868','#784d35'];
@@ -167,43 +232,73 @@ function avatar(name) {
   return mark;
 }
 
-function article(item) {
-  const row = node('article');
-  const content = node('div');
+function hasSummary(item) {
+  return item.vi === true && Array.isArray(item.summary) && item.summary.length >= 3 &&
+    item.summary.every(s => typeof s === 'string' && s.trim());
+}
+
+function byline(item) {
   const meta = node('div', 'meta');
   meta.append(avatar(item.source), node('b', '', publisher(item.source)), timestamp(item.date));
   for (const tag of item.tags) {
     meta.append(tag === 'Chip' ? node('em', 'chip', 'Bán dẫn') : node('em', 'ai', 'AI'));
   }
-  if (!item.vi) meta.append(node('em', 'lang', 'EN'));
-  const link = node('a', '', item.title);
-  link.href = item.url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.lang = item.vi ? 'vi' : 'en';
+  return meta;
+}
+
+function openReader(item) {
+  openStory = item;
+  const available = hasSummary(item);
+  const translated = item.originalLang === 'en';
+  $('readerTitle').textContent = item.title;
+  $('readerMeta').replaceChildren(...byline(item).childNodes);
+  const date = $('readerMeta').querySelector('time');
+  date.textContent = formatTime(item.date);
+  $('intro').textContent = available ? item.summary[0]
+    : 'Bài này đã được lưu từ phiên bản cũ và chưa có bản tóm tắt. Bạn có thể đọc nội dung tại nguồn bên dưới.';
+  $('details').hidden = !available;
+  $('points').replaceChildren(...(available ? item.summary.slice(1).map(line => node('li', '', line)) : []));
+  $('attribution').textContent = !available ? '' : translated
+    ? 'Bản tóm tắt tự động, dịch từ tiếng Anh. Bạn có thể đối chiếu chi tiết ở bài gốc.'
+    : 'Tóm tắt tự động từ nội dung của ' + publisher(item.source) + '.';
+  $('original').href = item.url;
+  $('original').querySelector('span').textContent = 'Đọc bài gốc tại ' + publisher(item.source);
+  paintSave($('saveStory'), item);
+  $('reader').showModal();
+  $('readerBody').scrollTop = 0;
+}
+
+$('closeStory').onclick = () => $('reader').close();
+$('reader').addEventListener('close', () => {
+  openStory = null;
+  if (document.activeElement === document.body) $('stream').focus({preventScroll:true});
+});
+$('reader').onclick = e => {
+  if (e.target !== $('reader')) return;
+  const r = $('reader').getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('reader').close();
+};
+
+function article(item) {
+  const row = node('article');
+  const content = node('div');
+  const link = node('button', 'headline', item.title);
+  link.setAttribute('aria-haspopup', 'dialog');
+  link.onclick = () => openReader(item);
   const save = node('button', 'save');
   paintSave(save, item);
-  content.append(meta, link);
+  content.append(byline(item), link);
   row.append(content, save);
   return row;
 }
 
-// Prioritize recent Vietnamese headlines and vary the publishers in the carousel.
-function featured(rows) {
-  if (!rows.length) return [];
-  const recent = rows.filter(x => x.date >= rows[0].date - 2 * day);
-  const ranked = recent.slice().sort((a, b) => score(b) - score(a));
-  function score(x) {
-    const companies = x.title.match(/openai|nvidia|chatgpt|google|anthropic|amd|intel|tsmc|gemini|claude/gi) || [];
-    return Number(x.vi) * 6 + Number(x.title.length >= 38 && x.title.length <= 100) * 3
-      + Math.min(companies.length, 2) + Number(/bán dẫn|vi mạch|chip/i.test(x.title));
-  }
-  const chosen = [];
-  for (const x of ranked) {
-    if (!chosen.some(y => y.source === x.source)) chosen.push(x);
-    if (chosen.length === 5) break;
-  }
-  return [...new Set([...chosen, ...ranked])].slice(0, 5);
+function heat(x) {
+  if (Number.isFinite(x.heat)) return x.heat;
+  return Math.pow(2, -Math.max(0, updated - x.date) / (32 * 3600));
+}
+
+function byHeat(a, b) {
+  return heat(b) - heat(a) || b.date - a.date || a.url.localeCompare(b.url);
 }
 
 const positions = [[123, -84], [-139, -42], [56, 86], [-94, 99], [165, 44]];
@@ -211,7 +306,7 @@ function setupFeature() {
   const display = !inSaved && !topic && !source && !keyword && !$('query').value.trim() && results.length > 1;
   $('spotlight').hidden = !display;
   if (!display) return;
-  highlights = featured([...results].sort((a,b) => b.date - a.date));
+  highlights = results.slice(0, 5);
   $('pages').replaceChildren();
   const scope = document.querySelector('.scope');
   scope.querySelectorAll('.target').forEach(el => el.remove());
@@ -238,9 +333,8 @@ function showSlide(index) {
   selected = (index + highlights.length) % highlights.length;
   const story = highlights[selected];
   $('leadTags').textContent = story.tags.map(t => t === 'Chip' ? 'Bán dẫn' : 'Trí tuệ nhân tạo').join(' · ');
-  $('lead').replaceChildren(document.createTextNode(story.title), icon('external'));
-  $('lead').href = story.url;
-  $('lead').lang = story.vi ? 'vi' : 'en';
+  $('lead').replaceChildren(document.createTextNode(story.title), icon('arrow'));
+  $('lead').onclick = () => openReader(story);
   $('by').replaceChildren(avatar(story.source), node('b', '', publisher(story.source)), timestamp(story.date));
   paintSave($('saveLead'), story);
   const [x, y] = positions[selected];
@@ -290,6 +384,7 @@ function spark(values) {
 }
 
 function renderTrends() {
+  $('trends').replaceChildren();
   const stats = terms.map(word => {
     const values = Array(7).fill(0);
     for (const x of feed) {
@@ -370,14 +465,18 @@ function render(resetLimit = true) {
   if (resetLimit) visible = pageSize;
   const q = normalize($('query').value.trim());
   const lang = $('lang').value;
-  const oldest = $('sort').value === 'old';
+  const sort = $('sort').value;
   results = (inSaved ? saved : feed).filter(x => {
     const age = localDay(updated) - localDay(x.date);
-    return (!lang || lang === (x.vi ? 'vi' : 'en')) && (!topic || x.tags.includes(topic))
+    return (!lang || lang === (x.originalLang || (x.vi ? 'vi' : 'en'))) && (!topic || x.tags.includes(topic))
       && (!source || x.source === source) && (!keyword || (age >= 0 && age < 7 && mentions(x.title, keyword)))
       && (!q || normalize(x.title + ' ' + x.source).includes(q));
   });
-  if (oldest) results.reverse();
+  if (sort === 'old') results.reverse();
+  if (sort === 'hot') results.sort(byHeat);
+  $('hotNote').hidden = sort !== 'hot' || !results.length;
+  $('refresh').hidden = inSaved;
+  $('refresh').classList.toggle('right', !!q);
   $('heading').textContent = inSaved ? 'Bài đã lưu' : q ? 'Kết quả tìm kiếm' : 'Dòng tin';
   $('count').textContent = results.length + ' bài';
   $('stamp').hidden = inSaved || !!q;
@@ -385,10 +484,11 @@ function render(resetLimit = true) {
   $('saved').setAttribute('aria-pressed', inSaved);
   paintSavedCount();
   for (const b of $('topics').children) b.setAttribute('aria-pressed', b.dataset.topic === topic);
-  $('language').textContent = lang ? $('lang').selectedOptions[0].text : 'Ngôn ngữ';
+  $('language').textContent = lang ? $('lang').selectedOptions[0].text : 'Nguồn gốc';
   $('order').textContent = $('sort').selectedOptions[0].text;
   $('lang').parentNode.classList.toggle('changed', !!lang);
-  $('sort').parentNode.classList.toggle('changed', oldest);
+  $('sort').parentNode.classList.toggle('changed', sort !== 'hot');
+  $('sort').parentNode.querySelector('use').setAttribute('href', sort === 'hot' ? '#i-hot' : '#i-sort');
   $('active').replaceChildren();
   if (source) activeFilter(source, () => source = '');
   if (keyword) activeFilter(keyword + ' · 7 ngày', () => {
@@ -396,7 +496,7 @@ function render(resetLimit = true) {
     $('lang').value = preferredLanguage();
   });
   if (lang) activeFilter($('language').textContent, () => changeLanguage(''));
-  if (oldest) activeFilter('Cũ nhất', () => $('sort').value = 'new');
+  if (sort !== 'hot') activeFilter($('order').textContent, () => $('sort').value = 'hot');
   $('active').hidden = !$('active').children.length;
   setupFeature();
 
@@ -438,18 +538,18 @@ $('more').onclick = e => {
   const first = visible;
   visible += pageSize;
   appendPage();
-  if (e.detail === 0) $('list').children[first].querySelector('a').focus();
+  if (e.detail === 0) $('list').children[first].querySelector('.headline').focus();
 };
 
 function changeLanguage(value) {
   $('lang').value = value;
-  write('radarLang', value);
+  write('radarOrigin', value);
 }
 function resetFilters(persist = true) {
   topic = source = keyword = $('query').value = '';
   if (persist) changeLanguage('');
   else $('lang').value = '';
-  $('sort').value = 'new';
+  $('sort').value = 'hot';
 }
 function jump() {
   render();
@@ -459,7 +559,7 @@ function navigate(bookmarksMode) {
   inSaved = bookmarksMode;
   if (keyword) $('lang').value = preferredLanguage();
   topic = source = keyword = $('query').value = '';
-  $('sort').value = 'new';
+  $('sort').value = 'hot';
   $('openSearch').setAttribute('aria-expanded', 'false');
   jump();
 }
@@ -490,7 +590,7 @@ function toggleSearch(open) {
 $('openSearch').onclick = () => toggleSearch($('openSearch').getAttribute('aria-expanded') !== 'true');
 $('clear').onclick = () => toggleSearch(false);
 document.addEventListener('keydown', e => {
-  if ($('directory').open || e.isComposing) return;
+  if ($('directory').open || $('reader').open || e.isComposing) return;
   if (e.key === 'Escape' && ($('query').value || $('openSearch').getAttribute('aria-expanded') === 'true')) {
     e.preventDefault();
     toggleSearch(false);
@@ -501,6 +601,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
+syncBookmarks();
+updateStamp();
 paintTheme();
 drawRadar($('radar'));
 renderTrends();

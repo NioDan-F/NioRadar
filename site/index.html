@@ -29,6 +29,8 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 13a9 9 0 0 1-15 5l-3-3m0 6v-6h6"/></symbol>
+    <symbol id="i-hot" viewBox="0 0 24 24"><path d="M12 22a8 8 0 0 1-5-14c-.1 2 1.1 3.5 2 4 3-2 4-7 2-10 5 2 9 7 9 12a8 8 0 0 1-8 8Z"/><path d="M10 21c-2-3 1-4 2-6 1 2 4 3 2 6"/></symbol>
     <symbol id="i-earth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></symbol>
     <symbol id="i-trend" viewBox="0 0 24 24"><path d="m2.5 17 6.5-7 4 4 8-8M15 6h6v6"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
@@ -62,7 +64,7 @@
       </div>
       <div class="feature">
         <div class="eyebrow"><svg><use href="#i-pulse"/></svg>Tiêu điểm<span id="leadTags"></span></div>
-        <h1 aria-live="polite"><a id="lead" target="_blank" rel="noopener noreferrer"></a></h1>
+        <h1 aria-live="polite"><button id="lead" aria-haspopup="dialog"></button></h1>
         <div class="byline">
           <span id="by"></span>
           <button id="saveLead" class="save"></button>
@@ -80,6 +82,9 @@
           <h2 id="heading">Dòng tin</h2>
           <span id="count" aria-live="polite"></span>
           <small id="stamp"></small>
+          <button id="refresh" class="icon" aria-label="Làm mới bản tin" title="Lấy bản tin mới nhất đã xuất bản">
+            <svg><use href="#i-refresh"/></svg><span>Làm mới</span>
+          </button>
         </div>
         <div class="filters">
           <div role="group" aria-label="Chủ đề" id="topics">
@@ -90,17 +95,18 @@
           <div class="tools">
             <button id="chooseSource" class="icon" title="Lọc nguồn tin" aria-label="Lọc nguồn tin"><svg><use href="#i-radio"/></svg></button>
             <label class="pick"><svg><use href="#i-earth"/></svg><span id="language"></span><svg class="chevron"><use href="#i-down"/></svg>
-              <select id="lang" aria-label="Ngôn ngữ">
-                <option value="">Tất cả ngôn ngữ</option><option value="vi">Tiếng Việt</option><option value="en">English</option>
+              <select id="lang" aria-label="Ngôn ngữ gốc">
+                <option value="">Tất cả bản tin</option><option value="vi">Gốc tiếng Việt</option><option value="en">Bản dịch</option>
               </select>
             </label>
             <label class="pick"><svg><use href="#i-sort"/></svg><span id="order"></span><svg class="chevron"><use href="#i-down"/></svg>
               <select id="sort" aria-label="Sắp xếp">
-                <option value="new">Mới nhất</option><option value="old">Cũ nhất</option>
+                <option value="hot">Nóng nhất</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option>
               </select>
             </label>
           </div>
         </div>
+        <div id="hotNote">Xếp theo độ mới và số nguồn cùng đưa tin.</div>
         <div id="active" hidden></div>
         <div id="list"></div>
         <div class="empty panel" id="empty" hidden>
@@ -125,6 +131,24 @@
     <noscript>Bật JavaScript để đọc bản tin NioRadar.</noscript>
     <footer><span>NioRadar · AI &amp; Bán dẫn</span><span>Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</span></footer>
   </main>
+  <dialog id="reader" aria-labelledby="readerTitle">
+    <div class="reader-top">
+      <span><svg><use href="#i-feed"/></svg>Tóm tắt bài viết</span>
+      <button id="saveStory" class="save"></button>
+      <button id="closeStory" class="icon" aria-label="Đóng bài viết" autofocus><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="readerBody" tabindex="0" role="region" aria-label="Nội dung tóm tắt">
+      <div class="meta" id="readerMeta"></div>
+      <h2 id="readerTitle"></h2>
+      <p id="intro"></p>
+      <div id="details">
+        <h3>Những điểm chính</h3>
+        <ul id="points"></ul>
+      </div>
+      <p id="attribution"></p>
+      <a id="original" target="_blank" rel="noopener noreferrer"><span></span><svg><use href="#i-external"/></svg></a>
+    </div>
+  </dialog>
   <dialog id="directory" aria-labelledby="sourceHeading">
     <div class="section-title">
       <h2 id="sourceHeading">Chọn nguồn tin</h2>
