@@ -1,111 +1,138 @@
 <!doctype html>
 <html lang="vi">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NioRadar · AI & Bán dẫn</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f6f7f9;color:#142138;font:16px/1.5 "Segoe UI",sans-serif}
-main{max-width:1070px;margin:auto;padding:0 5% 60px}
-header,nav,article,.line{display:flex;align-items:center;gap:14px}
-header,.line{justify-content:space-between}
-header{padding:24px 0}
-strong{font-size:25px;letter-spacing:-1px}
-strong:before{content:"◉";color:#087967;margin-right:8px}
-small,time,footer{font-size:13px;color:#52647b}
-button,input,select{font:inherit;color:inherit;background:white;border:1px solid #dae0e8;border-radius:10px;padding:9px 14px;min-height:43px}
-button,select{cursor:pointer}
-button:hover,select:hover{border-color:#087967}
-button[aria-pressed=true]{background:#123c39;color:white}
-section{position:relative;background:#101f38;color:white;border-radius:21px;padding:32px 36px;overflow:hidden;isolation:isolate}
-svg{position:absolute;right:-38px;top:50%;transform:translateY(-50%);width:39%;z-index:-1}
-h1{font-size:clamp(22px,3vw,32px);max-width:68%;line-height:1.32;letter-spacing:-.6px;margin:15px 0 22px}
-a{color:inherit;text-decoration:none}
-a:hover{text-decoration:underline;text-underline-offset:4px}
-section b{font: bold 13px monospace;color:#6cf2ce;letter-spacing:2px}
-section small{color:#c0d1eb}
-nav{margin:26px 0 18px;gap:7px;flex-wrap:wrap}
-input{margin-left:auto;width:200px}
-.line{padding-bottom:12px;border-bottom:2px solid #17243a}
-article{padding:20px 0;border-bottom:1px solid #dce1ea}
-article div{flex:1}
-article a{display:block;font-size:18px;font-weight:600;line-height:1.42;margin-top:6px}
-article button{font-size:23px;padding:2px;width:44px}
-article span{font-size:12px;font-weight:700;color:#006e59;background:#d8f4ea;border-radius:5px;padding:3px 7px;margin-right:9px}
-span.chip{color:#4543a4;background:#e6e6ff}
-footer{text-align:center;padding-top:30px}
-@media(max-width:780px){input{width:100%;order:5}nav button,select{font-size:14px;padding:7px 10px}header small{text-align:right;max-width:155px}section{padding:23px}svg{opacity:.32;width:65%}h1{max-width:100%}article a{font-size:16px}article{gap:8px}}
-</style>
-<main>
-<header><strong>NioRadar</strong><small id="stamp"></small></header>
-<section>
-<svg viewBox="-160 -160 320 320" aria-hidden="true">
-<defs><linearGradient id="beam"><stop stop-color="#53ffce" stop-opacity=".02"/><stop offset="1" stop-color="#53ffce" stop-opacity=".65"/></linearGradient></defs>
-<g fill="none" stroke="#346071"><circle r="145"/><circle r="110"/><circle r="75"/><circle r="40"/><path d="M-155 0H155M0 -155V155M-105 -105L105 105M-105 105L105 -105"/></g>
-<path fill="url(#beam)" d="M0 0L0 -145A145 145 0 0 1 130 -64Z"/><path stroke="#65ffdc" stroke-width="2" d="M0 0L130 -64"/>
-<g fill="#67ffdc"><circle cx="56" cy="-45" r="5"/><circle cx="-50" cy="28" r="4"/><circle cx="18" cy="92" r="3"/><circle r="6"/></g>
-</svg>
-<b id="label">AI & BÁN DẪN</b>
-<h1><a id="lead" target="_blank" rel="noopener"></a></h1>
-<small id="by"></small>
-</section>
-<nav aria-label="Chủ đề">
-<button>Tất cả</button><button>AI</button><button>Chip</button><button>★ Đã lưu</button>
-<input type="search" id="query" placeholder="Tìm bài, nguồn tin…" aria-label="Tìm kiếm">
-<select id="lang" aria-label="Ngôn ngữ"><option value="">Mọi ngôn ngữ</option><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
-</nav>
-<div class="line"><b id="count" aria-live="polite"></b><small>Mới nhất trước ↓</small></div>
-<div id="list"></div>
-<footer>NioRadar · Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</footer>
-</main>
-<script src="news.js"></script>
-<script>
-const $=id=>document.getElementById(id)
-const fmt=t=>new Date(t*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
-$('stamp').textContent='Cập nhật '+fmt(news.updated)
-let saved=[],tab=0
-try{saved=JSON.parse(localStorage.radarSaved||'[]');$('lang').value=localStorage.radarLang||''}catch{}
-const buttons=[...document.querySelectorAll('nav button')]
-buttons.forEach((b,i)=>b.onclick=()=>{tab=i;render()})
-const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')
-function render(){
- const lang=$('lang').value,q=clean($('query').value.trim())
- buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))
- const rows=(tab===3?saved:news.items).filter(x=>
- (!lang||lang===(x.vi?'vi':'en'))&&
- (tab===0||tab===3||x.tags.includes(buttons[tab].textContent))&&
- clean(x.title+' '+x.source).includes(q))
- const first=rows[0]
- document.querySelector('section').hidden=!first
- if(first){
- $('label').textContent=(tab===3?'ĐÃ LƯU':'MỚI NHẤT')+'  /  '+first.tags.join(' + ').toUpperCase()
- $('lead').textContent=first.title+' ↗'
- $('lead').href=first.url
- $('by').textContent=first.source+'  ·  '+fmt(first.date)
- }
- $('count').textContent=rows.length+' bài viết'
- $('list').textContent=first?'':tab===3&&!saved.length?'Nhấn ☆ bên cạnh bài viết để lưu lại.':'Không có bài phù hợp. Hãy thử đổi bộ lọc.'
- for(const x of rows){
- const row=document.createElement('article')
- row.innerHTML='<div><span></span><small></small><a target="_blank" rel="noopener"></a></div><button></button>'
- const [tag,meta,a,b]=row.querySelectorAll('span,small,a,button')
- tag.textContent=x.tags.join(' + ')
- if(x.tags.includes('Chip'))tag.className='chip'
- meta.textContent=x.source+' · '+fmt(x.date)
- a.href=x.url;a.textContent=x.title
- const found=saved.some(y=>y.url===x.url)
- b.textContent=found?'★':'☆'
- b.setAttribute('aria-pressed',found)
- b.setAttribute('aria-label',(found?'Bỏ lưu ':'Lưu ')+x.title)
- b.onclick=()=>{
- const next=found?saved.filter(y=>y.url!==x.url):[x,...saved].sort((a,b)=>b.date-a.date)
- try{localStorage.radarSaved=JSON.stringify(next);saved=next;render()}catch{alert('Không thể lưu. Hãy kiểm tra bộ nhớ trình duyệt.')}
- }
- $('list').append(row)
- }
-}
-$('query').oninput=render
-$('lang').onchange=()=>{try{localStorage.radarLang=$('lang').value}catch{}render()}
-render()
-</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NioRadar · Tin AI và bán dẫn</title>
+  <meta name="description" content="Theo dõi tin tức trí tuệ nhân tạo và bán dẫn từ các nguồn Việt Nam và quốc tế. Tìm, lọc và lưu bài để đọc sau.">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <script>
+    try {
+      if (localStorage.getItem('radarTheme') === 'dark') document.documentElement.dataset.theme = 'dark';
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="news.js"></script>
+  <script defer src="radar.js"></script>
+  <script defer src="reader.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-feed" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h4v4H7zM15 8h2m-2 4h2M7 16h10"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.8 3h10.4A1.8 1.8 0 0 1 19 4.8V21l-7-4.7L5 21V4.8A1.8 1.8 0 0 1 6.8 3Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13.6A9 9 0 0 1 10.4 3.1 9 9 0 1 0 20.9 13.6Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h4l3-9 5 18 3-9h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4"/></symbol>
+    <symbol id="i-earth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="m2.5 17 6.5-7 4 4 8-8M15 6h6v6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><path d="M10 3c.9 7 2 8.1 9 9-7 .9-8.1 2-9 9-.9-7-2-8.1-9-9 7-.9 8.1-2 9-9Z"/><path d="M19 2v6m-3-3h6m-3 12v4m-2-2h4"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7.5a6 6 0 0 0 0 9m8-9a6 6 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
+  </svg>
+  <a href="#stream" class="skip">Đến danh sách bài viết</a>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="index.html" aria-label="NioRadar, trang chủ"><img src="mark.svg" width="35" height="35" alt="">Nio<span>Radar</span></a>
+      <nav aria-label="Trang">
+        <button id="home" aria-pressed="true"><svg><use href="#i-feed"/></svg>Bản tin</button>
+        <button id="saved" aria-label="Đã lưu" aria-pressed="false"><svg><use href="#i-bookmark"/></svg><span>Đã lưu</span><b id="totalSaved" hidden></b></button>
+      </nav>
+      <button class="icon" id="openSearch" aria-label="Tìm kiếm" aria-expanded="false" aria-controls="search"><svg><use href="#i-search"/></svg></button>
+      <div id="search" role="search">
+        <svg><use href="#i-search"/></svg>
+        <input type="search" id="query" autocomplete="off" placeholder="Tìm bài viết, nguồn tin…" aria-label="Tìm bài viết, nguồn tin">
+        <kbd>/</kbd>
+        <button class="icon" id="clear" aria-label="Xóa và đóng tìm kiếm"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <button class="icon" id="theme" aria-label="Chế độ tối"><svg><use href="#i-moon"/></svg></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="spotlight" aria-label="Tiêu điểm" hidden>
+      <div class="scope">
+        <canvas aria-hidden="true" id="radar" width="1440" height="1000"></canvas>
+        <div id="sweep"></div>
+      </div>
+      <div class="feature">
+        <div class="eyebrow"><svg><use href="#i-pulse"/></svg>Tiêu điểm<span id="leadTags"></span></div>
+        <h1 aria-live="polite"><a id="lead" target="_blank" rel="noopener noreferrer"></a></h1>
+        <div class="byline">
+          <span id="by"></span>
+          <button id="saveLead" class="save"></button>
+        </div>
+        <div id="controls">
+          <button class="prev" aria-label="Tin trước"><svg><use href="#i-arrow"/></svg></button>
+          <button class="next" aria-label="Tin tiếp theo"><svg><use href="#i-arrow"/></svg></button>
+          <div id="pages" role="group" aria-label="Chọn tin tiêu điểm"></div>
+        </div>
+      </div>
+    </section>
+    <div class="layout">
+      <section id="stream" aria-labelledby="heading" tabindex="-1">
+        <div class="section-title">
+          <h2 id="heading">Dòng tin</h2>
+          <span id="count" aria-live="polite"></span>
+          <small id="stamp"></small>
+        </div>
+        <div class="filters">
+          <div role="group" aria-label="Chủ đề" id="topics">
+            <button data-topic="" aria-pressed="true"><svg><use href="#i-grid"/></svg>Tất cả</button>
+            <button data-topic="AI" aria-pressed="false"><svg><use href="#i-ai"/></svg>AI</button>
+            <button data-topic="Chip" aria-pressed="false"><svg><use href="#i-chip"/></svg>Bán dẫn</button>
+          </div>
+          <div class="tools">
+            <button id="chooseSource" class="icon" title="Lọc nguồn tin" aria-label="Lọc nguồn tin"><svg><use href="#i-radio"/></svg></button>
+            <label class="pick"><svg><use href="#i-earth"/></svg><span id="language"></span><svg class="chevron"><use href="#i-down"/></svg>
+              <select id="lang" aria-label="Ngôn ngữ">
+                <option value="">Tất cả ngôn ngữ</option><option value="vi">Tiếng Việt</option><option value="en">English</option>
+              </select>
+            </label>
+            <label class="pick"><svg><use href="#i-sort"/></svg><span id="order"></span><svg class="chevron"><use href="#i-down"/></svg>
+              <select id="sort" aria-label="Sắp xếp">
+                <option value="new">Mới nhất</option><option value="old">Cũ nhất</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div id="active" hidden></div>
+        <div id="list"></div>
+        <div class="empty panel" id="empty" hidden>
+          <svg><use href="#i-search"/></svg>
+          <h3></h3><p></p><button id="reset"></button>
+        </div>
+        <button id="more" hidden>Xem thêm tin <svg><use href="#i-down"/></svg></button>
+      </section>
+      <aside aria-label="Khám phá">
+        <section class="panel" id="trendBox" hidden>
+          <h3><svg><use href="#i-trend"/></svg>Từ khóa nổi bật</h3>
+          <div id="trends"></div>
+          <small>Số bài nhắc đến trong 7 ngày qua</small>
+        </section>
+        <section class="panel" id="sourceBox" hidden>
+          <h3><svg><use href="#i-radio"/></svg>Nguồn tin <span id="sourceCount"></span></h3>
+          <div id="sources"></div>
+          <button id="allSources">Xem tất cả nguồn <svg><use href="#i-arrow"/></svg></button>
+        </section>
+      </aside>
+    </div>
+    <noscript>Bật JavaScript để đọc bản tin NioRadar.</noscript>
+    <footer><span>NioRadar · AI &amp; Bán dẫn</span><span>Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</span></footer>
+  </main>
+  <dialog id="directory" aria-labelledby="sourceHeading">
+    <div class="section-title">
+      <h2 id="sourceHeading">Chọn nguồn tin</h2>
+      <button id="close" class="icon" aria-label="Đóng"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <input type="search" id="sourceQuery" placeholder="Tìm nguồn tin…" aria-label="Tìm nguồn tin" autofocus>
+    <div id="directoryList"></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+</body>
 </html>
