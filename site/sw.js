@@ -3,7 +3,7 @@
 // GitHub Pages shares an origin between projects. Keep both paths and cache names scoped.
 const base = self.registration.scope;
 const prefix = 'NioRadar:' + base + ':';
-const version = prefix + '1';
+const version = prefix + '2';
 const absolute = path => new URL(path, base).href;
 const assets = new Set([
   './', 'index.html', 'app.webmanifest', 'style.css', 'mark.svg',

@@ -94,6 +94,11 @@
           <h2 id="heading">Dòng tin</h2>
           <span id="count" aria-live="polite"></span>
           <small id="stamp"></small>
+          <div id="archive" hidden>
+            <button id="backup" title="Tải bản sao bài đã lưu xuống thiết bị">Sao lưu</button>
+            <button id="restore" title="Thêm bài từ bản sao lưu trên thiết bị">Nhập tệp</button>
+            <input id="backupFile" type="file" accept=".json,application/json" hidden>
+          </div>
           <button id="refresh" class="icon" aria-label="Làm mới bản tin" title="Lấy bản tin mới nhất đã xuất bản">
             <svg><use href="#i-refresh"/></svg><span>Làm mới</span>
           </button>
@@ -190,6 +195,9 @@
         <ul id="points"></ul>
       </div>
       <p id="attribution"></p>
+      <a id="translatedArticle" target="_blank" rel="noopener noreferrer" hidden>
+        <svg><use href="#i-earth"/></svg> Xem toàn bài bằng Google Dịch <svg><use href="#i-external"/></svg>
+      </a>
       <div id="related" hidden><h3>Cùng sự kiện</h3><div id="otherReports"></div></div>
       <div id="readerStatus" role="status" hidden></div>
     </div>

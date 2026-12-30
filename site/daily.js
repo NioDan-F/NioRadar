@@ -106,7 +106,7 @@ $('saveWords').onclick = () => {
   $('watch').close();
   if (!write('radarWords', JSON.stringify(watched))) notify('Từ khóa chỉ dùng trong phiên này.');
   resetFilters(false);
-  $('lang').value = preferredLanguage();
+  $('lang').value = inSaved ? '' : preferredLanguage();
   following = !!watched.length;
   jump();
 };
@@ -288,6 +288,7 @@ function checkEdition() {
   if (document.hidden || document.querySelector('dialog[open]')) return;
   if (currentDay() !== renderDay) {
     renderDay = currentDay();
+    renderTrends();
     render(false);
   }
   if (navigator.onLine && location.protocol !== 'file:' && Date.now() - lastCheck >= 15 * 60000) {
@@ -310,3 +311,52 @@ followLink();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(() => console.info('Chưa bật được chế độ ngoại tuyến.'));
 }
+
+// Backup is local and additive. Avoid importing arbitrary HTML, URLs or executable content.
+const publishers = new Map([
+  ['VnExpress','vnexpress.net'], ['GenK','genk.vn'], ['VOV','vov.vn'], ['Znews','znews.vn'],
+  ['Dân trí','dantri.com.vn'], ['Tuổi Trẻ','tuoitre.vn'], ['Thanh Niên','thanhnien.vn'],
+  ['TechCrunch','techcrunch.com'], ['NVIDIA','blogs.nvidia.com'], ['ExtremeTech','extremetech.com'],
+  ['Tom’s Hardware','tomshardware.com'], ['Semiconductor Engineering','semiengineering.com']
+]);
+function validBookmark(x) {
+  const host = new URL(x.url).hostname.replace(/^www\./, '');
+  const expected = publishers.get(x.source);
+  // Some bookmarks from the first release point at the Google News aggregator.
+  if ((host !== expected && host !== 'news.google.com') || new URL(x.url).port) return false;
+  if (!['vi','en',undefined].includes(x.originalLang) || typeof x.vi !== 'boolean') return false;
+  if (x.url.length > 4096 || x.source.length > 80 || x.title.length > 1024 ||
+      !Number.isSafeInteger(x.date) || x.date <= 0 || x.date * 1000 > Date.now() + 86400000 ||
+      !x.tags.length || !x.tags.every(t => ['AI','Chip'].includes(t))) return false;
+  if (x.summary && (!hasSummary(x) || x.summary.length > 4 || x.summary.some(s => s.length > 1500))) return false;
+  return [x.id,x.event].every(key => key === undefined || (typeof key === 'string' && /^[a-f0-9]{16}$/.test(key)));
+}
+$('backup').onclick = () => {
+  const blob = new Blob([JSON.stringify({format:'NioRadar/1',saved})], {type:'application/json'});
+  const a = node('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'NioRadar-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+};
+$('restore').onclick = () => $('backupFile').click();
+$('backupFile').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) return notify('Tệp vượt quá 8 MB.');
+  try {
+    const backup = JSON.parse(await file.text());
+    if (backup.format !== 'NioRadar/1' || !Array.isArray(backup.saved)) throw new Error();
+    const items = stories(backup.saved);
+    if (!items.length || items.length !== backup.saved.length || !items.every(validBookmark)) throw new Error();
+    const before = bookmarks();
+    const next = stories([...before,...items]);
+    if (!write('radarSaved',JSON.stringify(next))) return notify('Không đủ chỗ để nhập. Bài cũ vẫn được giữ.');
+    syncBookmarks();
+    navigate(true);
+    notify('Đã thêm ' + (next.length - before.length) + ' bài vào mục Đã lưu');
+  } catch {
+    notify('Tệp sao lưu không hợp lệ. Bài đã lưu vẫn được giữ.');
+  }
+};

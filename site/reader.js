@@ -259,7 +259,7 @@ function openReader(item, queue = results, fromHistory = false) {
   prepareStory(item, queue, fromHistory);
   openStory = item;
   const available = hasSummary(item);
-  const translated = item.originalLang === 'en';
+  const translated = item.originalLang === 'en' || (!item.originalLang && item.vi === false);
   $('readerTitle').textContent = item.title;
   $('readerMeta').replaceChildren(...byline(item).childNodes);
   const date = $('readerMeta').querySelector('time');
@@ -271,6 +271,16 @@ function openReader(item, queue = results, fromHistory = false) {
   $('attribution').textContent = !available ? '' : translated
     ? 'Bản tóm tắt tiếng Việt từ nguồn tiếng Anh. Bản dịch tự động có thể sai, bạn có thể đối chiếu với bài gốc.'
     : 'Các ý chính được trích tự động từ ' + publisher(item.source) + '.';
+  const canTranslate = translated && ['NVIDIA', 'TechCrunch', 'Tom’s Hardware', 'Semiconductor Engineering'].includes(item.source);
+  $('translatedArticle').hidden = !canTranslate;
+  if (canTranslate) {
+    const translation = new URL('https://translate.google.com/translate');
+    translation.search = new URLSearchParams({sl:'en', tl:'vi', u:item.url});
+    $('translatedArticle').href = translation.href;
+  } else {
+    $('translatedArticle').removeAttribute('href');
+    if (translated) $('attribution').textContent += ' Để xem toàn bài bằng tiếng Việt, hãy mở bài gốc và chọn Dịch trong trình duyệt.';
+  }
   $('original').href = item.url;
   $('original').querySelector('span').textContent = 'Đọc toàn bài' + (translated ? ' (tiếng Anh)' : '');
   $('original').title = 'Mở bài gốc tại ' + publisher(item.source);
@@ -404,7 +414,7 @@ function renderTrends() {
   const stats = terms.map(word => {
     const values = Array(7).fill(0);
     for (const x of feed) {
-      const age = localDay(updated) - localDay(x.date);
+      const age = currentDay() - localDay(x.date);
       if (age >= 0 && age < 7 && mentions(x.title, word)) values[6 - age]++;
     }
     return {word, values, count: values.reduce((a,b) => a+b,0)};
@@ -483,7 +493,7 @@ function render(resetLimit = true) {
   const lang = $('lang').value;
   const sort = $('sort').value;
   const matching = (inSaved ? saved : feed).filter(x => {
-    const age = localDay(updated) - localDay(x.date);
+    const age = currentDay() - localDay(x.date);
     return (!lang || lang === (x.originalLang || (x.vi ? 'vi' : 'en'))) && (!topic || x.tags.includes(topic))
       && (!source || x.source === source) && (!keyword || (age >= 0 && age < 7 && mentions(x.title, keyword)))
       && (!q || searchable(x).includes(q)) && quickMatch(x);
@@ -495,6 +505,8 @@ function render(resetLimit = true) {
   $('hotNote').hidden = sort !== 'hot' || !results.length || inSaved;
   paintQuickFilters();
   $('refresh').hidden = inSaved;
+  $('archive').hidden = !inSaved;
+  $('backup').disabled = !saved.length;
   $('query').setAttribute('aria-label', 'Tìm trong tiêu đề, nội dung và nguồn tin');
   $('refresh').classList.toggle('right', !!q);
   $('heading').textContent = inSaved ? 'Bài đã lưu' : q ? 'Kết quả tìm kiếm' : 'Dòng tin';
@@ -531,6 +543,10 @@ function render(resetLimit = true) {
     $('empty').querySelector('h3').textContent = emptySaved ? 'Chưa có bài đã lưu' : missing ? 'Không thể tải bản tin' : 'Không có bài phù hợp';
     $('empty').querySelector('p').textContent = emptySaved ? 'Nhấn biểu tượng lưu cạnh tiêu đề để đọc lại sau.'
       : missing ? 'Thử tải lại trang hoặc mở mục Đã lưu.' : 'Thử từ khóa khác hoặc xóa bộ lọc.';
+    if (onlyToday && !inSaved && !feed.some(x => localDay(x.date) === currentDay())) {
+      $('empty').querySelector('h3').textContent = 'Chưa có tin mới hôm nay';
+      $('empty').querySelector('p').textContent = 'Bản tin tính từ 0 giờ Việt Nam. Bạn có thể xem các tin gần nhất trong lúc chờ cập nhật.';
+    }
     $('reset').textContent = emptySaved ? 'Xem bản tin' : missing ? 'Tải lại' : 'Xóa bộ lọc';
     $('reset').onclick = () => {
       if (missing) return location.reload();
@@ -564,7 +580,7 @@ $('more').onclick = e => {
 
 function changeLanguage(value) {
   $('lang').value = value;
-  write('radarOrigin', value);
+  if (!inSaved) write('radarOrigin', value);
 }
 function resetFilters(persist = true) {
   onlyToday = onlyUnread = following = false;
@@ -579,7 +595,7 @@ function jump() {
 }
 function navigate(bookmarksMode) {
   inSaved = bookmarksMode;
-  if (keyword) $('lang').value = preferredLanguage();
+  $('lang').value = bookmarksMode ? '' : preferredLanguage();
   onlyToday = onlyUnread = following = false;
   topic = source = keyword = $('query').value = '';
   $('sort').value = 'hot';

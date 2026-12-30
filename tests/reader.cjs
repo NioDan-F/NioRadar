@@ -63,6 +63,17 @@ async function test(browser, url) {
   assert.equal(await p.locator('#fontSize').getAttribute('aria-pressed'),'true');
   await p.goBack();
   await p.locator('#reader').waitFor({state:'hidden'});
+  const [download] = await Promise.all([p.waitForEvent('download'),click('#backup')]);
+  const backupFile = await download.path();
+  await click('article .save');
+  await view('#empty');
+  await p.setInputFiles('#backupFile',backupFile);
+  assert.equal(await label('.headline'),first);
+  await p.setInputFiles('#backupFile',backupFile);
+  await p.waitForFunction(()=>document.querySelector('#toast').textContent.includes('thêm 0 bài'));
+  await p.setInputFiles('#backupFile',{name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await p.waitForFunction(()=>document.querySelector('#toast').textContent.includes('không hợp lệ'));
+  assert.equal(await label('.headline'),first);
   await click('#saved');
   await click('#unread');
   assert.ok(!(await p.locator('.headline').allInnerTexts()).includes(first));
@@ -90,6 +101,17 @@ async function test(browser, url) {
   await click('[data-topic=""]');
   await p.selectOption('#lang','en');
   assert.ok(await p.evaluate(()=>results.length>0 && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
+  const translatedStory = await p.evaluate(() => results.find(x=>x.source !== 'ExtremeTech')?.url);
+  if (translatedStory) {
+    await p.evaluate(url=>openReader(results.find(x=>x.url===url)), translatedStory);
+    await view('#translatedArticle');
+    const tr = new URL(await p.locator('#translatedArticle').getAttribute('href'));
+    assert.equal(tr.host,'translate.google.com');
+    assert.equal(tr.searchParams.get('tl'),'vi');
+    assert.equal(tr.searchParams.get('u'),translatedStory);
+    assert.equal(await p.locator('#original').getAttribute('href'),translatedStory);
+    await closeReader();
+  }
   await p.selectOption('#lang','');
   await p.selectOption('#sort','new');
   assert.equal(parseInt(await label('#count')),info.total);
@@ -125,6 +147,15 @@ async function test(browser, url) {
   await click('#refresh');
   await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
   assert.match(await label('#toast'),/Chưa tải được/);
+  await p.evaluate(()=>{
+    // First moments of the next day in Vietnam, while the browser is in the US.
+    const afterMidnight = (localDay(updated)+1)*86400 - 7*3600 + 5;
+    Date.now = () => afterMidnight*1000;
+    render();
+  });
+  assert.doesNotMatch(await label('#featureName'), /hôm nay/i);
+  await click('#today');
+  assert.equal(parseInt(await label('#count')),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: layout, reader, bookmarks, filters, deep links, offline mode');
   await context.close();
