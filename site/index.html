@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NioRadar · Tin AI và bán dẫn</title>
   <meta name="description" content="Theo dõi tin tức trí tuệ nhân tạo và bán dẫn từ các nguồn Việt Nam và quốc tế. Tìm, lọc và lưu bài để đọc sau.">
+  <meta name="theme-color" content="#0b2536">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="apple-touch-icon" href="app-192.png">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <script>
     try {
@@ -15,6 +18,7 @@
   <script defer src="news.js"></script>
   <script defer src="radar.js"></script>
   <script defer src="reader.js"></script>
+  <script defer src="daily.js"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -37,6 +41,11 @@
     <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
     <symbol id="i-ai" viewBox="0 0 24 24"><path d="M10 3c.9 7 2 8.1 9 9-7 .9-8.1 2-9 9-.9-7-2-8.1-9-9 7-.9 8.1-2 9-9Z"/><path d="M19 2v6m-3-3h6m-3 12v4m-2-2h4"/></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 7.5a6 6 0 0 0 0 9m8-9a6 6 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m3 17 14-14 4 4-14 14H3zM14 6l4 4"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M2 19 8 4l6 15M4 14h8m4-4h6m-3 0v9"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
   </svg>
   <a href="#stream" class="skip">Đến danh sách bài viết</a>
   <header>
@@ -49,7 +58,7 @@
       <button class="icon" id="openSearch" aria-label="Tìm kiếm" aria-expanded="false" aria-controls="search"><svg><use href="#i-search"/></svg></button>
       <div id="search" role="search">
         <svg><use href="#i-search"/></svg>
-        <input type="search" id="query" autocomplete="off" placeholder="Tìm bài viết, nguồn tin…" aria-label="Tìm bài viết, nguồn tin">
+        <input type="search" id="query" autocomplete="off" placeholder="Tìm tiêu đề, nội dung, nguồn tin…" aria-label="Tìm bài viết, nguồn tin">
         <kbd>/</kbd>
         <button class="icon" id="clear" aria-label="Xóa và đóng tìm kiếm"><svg><use href="#i-close"/></svg></button>
       </div>
@@ -57,19 +66,22 @@
     </div>
   </header>
   <main class="wrap">
+    <div id="editionStatus" role="status" hidden></div>
     <section id="spotlight" aria-label="Tiêu điểm" hidden>
       <div class="scope">
         <canvas aria-hidden="true" id="radar" width="1440" height="1000"></canvas>
         <div id="sweep"></div>
       </div>
       <div class="feature">
-        <div class="eyebrow"><svg><use href="#i-pulse"/></svg>Tiêu điểm<span id="leadTags"></span></div>
+        <div class="eyebrow"><svg><use href="#i-hot"/></svg><span id="featureName">Điểm nóng hôm nay</span><span id="leadTags"></span></div>
         <h1 aria-live="polite"><button id="lead" aria-haspopup="dialog"></button></h1>
+        <p id="dek"></p>
         <div class="byline">
           <span id="by"></span>
           <button id="saveLead" class="save"></button>
         </div>
         <div id="controls">
+          <button id="openBrief" aria-haspopup="dialog"><svg><use href="#i-feed"/></svg><span>Đọc nhanh</span></button>
           <button class="prev" aria-label="Tin trước"><svg><use href="#i-arrow"/></svg></button>
           <button class="next" aria-label="Tin tiếp theo"><svg><use href="#i-arrow"/></svg></button>
           <div id="pages" role="group" aria-label="Chọn tin tiêu điểm"></div>
@@ -106,7 +118,13 @@
             </label>
           </div>
         </div>
-        <div id="hotNote">Xếp theo độ mới và số nguồn cùng đưa tin.</div>
+        <div class="quick" role="group" aria-label="Lọc nhanh">
+          <button id="today" aria-pressed="false">Hôm nay</button>
+          <button id="unread" aria-pressed="false">Chưa đọc</button>
+          <button id="following" aria-pressed="false">Theo dõi</button>
+          <button id="editWords" aria-label="Chỉnh từ khóa theo dõi" title="Chỉnh từ khóa theo dõi" aria-haspopup="dialog"><svg><use href="#i-edit"/></svg></button>
+          <span id="hotNote" title="Tin mới và sự kiện được nhiều nguồn nhắc đến được ưu tiên. Không dùng lượt xem.">Xếp theo độ mới và số nguồn</span>
+        </div>
         <div id="active" hidden></div>
         <div id="list"></div>
         <div class="empty panel" id="empty" hidden>
@@ -129,11 +147,37 @@
       </aside>
     </div>
     <noscript>Bật JavaScript để đọc bản tin NioRadar.</noscript>
+    <button id="backTop" hidden aria-label="Về đầu trang"><svg><use href="#i-arrow"/></svg></button>
     <footer><span>NioRadar · AI &amp; Bán dẫn</span><span>Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</span></footer>
   </main>
+  <dialog id="brief" aria-labelledby="briefTitle">
+    <div class="reader-top">
+      <span><svg><use href="#i-hot"/></svg><span id="briefTitle"></span></span>
+      <button class="icon" id="closeBrief" aria-label="Đóng điểm tin" autofocus><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="scroll" tabindex="0">
+      <p id="briefDate"></p>
+      <div id="briefList"></div>
+    </div>
+  </dialog>
+  <dialog id="watch" aria-labelledby="watchTitle">
+    <div class="section-title"><h2 id="watchTitle">Theo dõi từ khóa</h2>
+      <button class="icon" id="closeWatch" aria-label="Đóng"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <p>Tìm trong tiêu đề và tóm tắt. Chỉ lưu lựa chọn trên thiết bị này.</p>
+    <form id="watchForm">
+      <input id="newWord" maxlength="40" placeholder="Ví dụ: AI tạo sinh, RISC-V" aria-label="Thêm từ khóa" autofocus>
+      <button type="submit">Thêm</button>
+    </form>
+    <div id="chosenWords" aria-live="polite"></div>
+    <h3>Gợi ý</h3><div id="wordIdeas"></div>
+    <button id="saveWords">Áp dụng</button>
+  </dialog>
   <dialog id="reader" aria-labelledby="readerTitle">
     <div class="reader-top">
-      <span><svg><use href="#i-feed"/></svg>Tóm tắt bài viết</span>
+      <span><svg><use href="#i-feed"/></svg>Tóm tắt</span>
+      <button id="fontSize" class="icon" aria-pressed="false" aria-label="Chữ lớn" title="Chữ lớn"><svg><use href="#i-text"/></svg></button>
+      <button id="permalink" class="icon" aria-label="Sao chép liên kết tóm tắt" title="Sao chép liên kết tóm tắt"><svg><use href="#i-copy"/></svg></button>
       <button id="saveStory" class="save"></button>
       <button id="closeStory" class="icon" aria-label="Đóng bài viết" autofocus><svg><use href="#i-close"/></svg></button>
     </div>
@@ -146,7 +190,13 @@
         <ul id="points"></ul>
       </div>
       <p id="attribution"></p>
+      <div id="related" hidden><h3>Cùng sự kiện</h3><div id="otherReports"></div></div>
+      <div id="readerStatus" role="status" hidden></div>
+    </div>
+    <div class="reader-bottom">
+      <button id="earlier" class="prev icon" aria-label="Bài trước" title="Bài trước"><svg><use href="#i-arrow"/></svg></button>
       <a id="original" target="_blank" rel="noopener noreferrer"><span></span><svg><use href="#i-external"/></svg></a>
+      <button id="later" class="icon" aria-label="Bài tiếp theo" title="Bài tiếp theo"><svg><use href="#i-arrow"/></svg></button>
     </div>
   </dialog>
   <dialog id="directory" aria-labelledby="sourceHeading">

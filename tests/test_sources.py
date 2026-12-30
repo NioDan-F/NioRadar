@@ -1,0 +1,29 @@
+import gzip
+import unittest
+from urllib.parse import urlsplit
+
+from sources import EXTRA_FEEDS, decode_payload, feed_limit
+
+
+class PublisherTests(unittest.TestCase):
+    def test_direct_feeds(self):
+        urls = set()
+        for source, url, language, selector in EXTRA_FEEDS:
+            with self.subTest(url=url):
+                self.assertEqual(urlsplit(url).scheme, 'https')
+                self.assertNotIn(url, urls)
+                urls.add(url)
+                self.assertTrue(source and selector)
+                self.assertIn(language, {'en', 'vi'})
+                self.assertGreater(feed_limit(source), 0)
+                if language == 'en':
+                    self.assertLessEqual(feed_limit(source), 10)
+
+    def test_implicit_gzip(self):
+        payload = '<p>Điểm nóng hôm nay</p>'.encode()
+        self.assertEqual(decode_payload(payload), payload)
+        self.assertEqual(decode_payload(gzip.compress(payload)), payload)
+
+    def test_compressed_response_limit(self):
+        with self.assertRaises(ValueError):
+            decode_payload(gzip.compress(b'x' * 5_000_001))

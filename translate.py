@@ -3,7 +3,9 @@ import hashlib
 import os
 import re
 import shutil
+import unicodedata
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 # VietAI EnViT5, OpenRAIL, quantized for CPU. Pin data files, never load remote code.
@@ -40,26 +42,111 @@ def model_path():
     return root
 
 
-def clean_vi(text):
-    text = text.replace('⁇', ' – ').replace('\u200b', '')
-    text = re.sub(r'\s+', ' ', text)
-    for before, after in (
-        ('Nhân chủng học', 'Anthropic'), ('Mạng Palo Alto', 'Palo Alto Networks'),
-        ('An ninh Terra', 'Terra Security'), ('người mẫu', 'mô hình'),
-        ('đặc vụ AI', 'tác nhân AI'), ('nhân viên AI', 'tác nhân AI'),
-        ('đại lý AI', 'tác nhân AI'), ('đại lý tự động', 'tác nhân tự động'),
-        ('yêu cầu kéo', 'yêu cầu hợp nhất mã'), ('máy gia tốc AI', 'bộ tăng tốc AI'),
-        ('AI biên giới', 'AI tiên tiến'), ('thẻ mỗi giây', 'token mỗi giây'),
-        ('đám mây địa phương', 'máy cục bộ'), ('AI đại lý', 'AI tác nhân'),
-    ):
-        text = text.replace(before, after)
+# The model sometimes translates product names literally. Keep these as opaque
+# tokens, along with domains that might otherwise be split at a period.
+PROTECTED = re.compile(
+    r'\b(?:(?:[\w-]+\.)+(?:com|ai|io|org|net|dev|vn)|'
+    r'Anthropic|Omniverse|Perplexity(?: Computer)?|Palo Alto Networks|Terra Security)\b')
+BRANDS = re.compile(r'\b(?:OpenAI|ChatGPT|Anthropic|Devin|Gemini|NVIDIA|Microsoft|Google|'
+                    r'Claude|AMD|Intel|TSMC|DeepSeek|Perplexity|Omniverse)\b', re.I)
 
-    text = re.sub(r'^(?:\S{1,3}\s+)?(?:en|vi)\s*:\s*', '', text).strip()
-    text = re.sub(r'\s+([,.;!?%])', r'\1', text)
-    text = re.sub(r'\bđại lý AI\b', 'tác nhân AI', text, flags=re.I)
-    text = re.sub(r'\b(?:Open AI|Openai)\b', 'OpenAI', text)
+
+def protect(line):
+    names = {}
+
+    def mask(match):
+        name = match.group()
+        if name not in names:
+            names[name] = f'NRX{len(names)}'
+        return names[name]
+
+    if re.search(r'NRX\d+', line, re.I):
+        return line, {}
+    return PROTECTED.sub(mask, line), names
+
+
+def clean_vi(text, original='', names=None):
+    for name, marker in (names or {}).items():
+        if not re.search(rf'\b{marker}\b', text, re.I):
+            return ''
+        text = re.sub(rf'\b{marker}\b', lambda _: name, text, flags=re.I)
+    text = text.replace('⁇', ' – ').replace('\u200b', '')
+    text = re.sub(r'\s+', ' ', text).strip()
+    text = re.sub(r'^(?:en|vi)\s*:\s*', '', text)
+    text = re.sub(r'\s+([,.;!?%:])', r'\1', text)
+    text = re.sub(r'"\s*([^"]+?)\s*"', r'“\1”', text)
+    text = re.sub(r'\bOpen AI\b|\bOpenai\b', 'OpenAI', text)
     text = re.sub(r'\bChat GPT\b', 'ChatGPT', text, flags=re.I)
+
+    # Only correct ambiguous terms when the matching English word is present.
+    for trigger, phrase, replacement in (
+        (r'agents?', r'(?:đại lý|đặc vụ|điệp viên|nhân viên) (?=AI\b|Claude\b|ChatGPT\b)', 'tác nhân '),
+        (r'agents?', r'AI (?:đại lý|đặc vụ)', 'tác nhân AI'),
+        (r'AI models?|language models?', r'người mẫu', 'mô hình'),
+        (r'chips?', r'khoai tây chiên', 'chip'),
+        (r'DRAM dies', r'DRAM chết', 'đế bán dẫn DRAM'),
+        (r'input lag', r'đầu vào chậm', 'độ trễ đầu vào'),
+        (r'pop-ups?', r'pop-up', 'cửa sổ bật lên'),
+        (r'AI agents?', r'đại lý', 'tác nhân'),
+        (r'accelerators?', r'máy (?:gia|tăng) tốc AI', 'bộ tăng tốc AI'),
+        (r'frontier', r'AI (?:biên giới|Frontier)', 'AI tiên tiến'),
+        (r'tokens?', r'thẻ(?= mỗi giây| trên giây)|(?<=triệu )thẻ|(?<=tỷ )thẻ', 'token'),
+        (r'pull requests?', r'yêu cầu kéo', 'yêu cầu hợp nhất mã'),
+        (r'graphics cards?', r'thẻ đồ họa', 'card đồ họa'),
+        (r'foundr(?:y|ies)', r'xưởng đúc', 'nhà máy gia công chip'),
+    ):
+        if re.search(rf'\b{trigger}\b', original, re.I):
+            def fix(m):
+                return replacement[0].upper() + replacement[1:] if m.start() == 0 else replacement
+            text = re.sub(rf'\b(?:{phrase})\b', fix, text, flags=re.I)
     return text
+
+
+NUMBER = r'\d+(?:[.,]\d+)*'
+SCALES = {'million': 'triệu', 'billion': 'tỷ', 'trillion': 'nghìn tỷ'}
+UNITS = re.compile(rf'({NUMBER})\s*(%|percent\b|phần trăm\b|(?:[kMGT]Hz|[KMGT]B|nm|[kmMG]?W|TOPS)\b)')
+
+
+def quantities(line, vi=False):
+    # Numbers may move or change separators. Keep decimal information, units
+    # and orders of magnitude so e.g. $1.5 billion cannot become $15 million.
+    def normal(value):
+        if vi:
+            value = value.translate(str.maketrans('.,', ',.'))
+        if re.fullmatch(r'\d{1,3}(?:,\d{3})+(?:\.\d+)?', value):
+            value = value.replace(',', '')
+        return value
+
+    result = Counter((normal(n), '') for n in re.findall(NUMBER, line))
+    for n in re.findall(rf'(?<!\w)[−-]({NUMBER})', line):
+        result[normal(n), 'negative'] += 1
+    for n, unit in UNITS.findall(line):
+        result[normal(n), '%' if unit in ('percent', 'phần trăm') else unit] += 1
+    for n, suffix in re.findall(rf'\$\s*({NUMBER})\s*(M|B|T|bn)\b', line):
+        result[normal(n), {'M': 'triệu', 'B': 'tỷ', 'T': 'nghìn tỷ', 'bn': 'tỷ'}[suffix]] += 1
+    for n, scale in re.findall(rf'({NUMBER})\s+(million|billion|trillion|triệu|tỷ|nghìn tỷ)\b',
+                               line.lower().replace('tỉ', 'tỷ').replace('ngàn tỷ', 'nghìn tỷ')):
+        result[normal(n), SCALES.get(scale, scale)] += 1
+    return result
+
+
+def usable_translation(original, text):
+    if not text or len(text) > len(original) * 2.2 or len(text) < .48 * len(original):
+        return False
+    if re.search(r'\bNRX\d+|\b(?:the|of|for|and|on|with)\s+(?:the|a|an|their)\b|\) Name$', text, re.I):
+        return False
+    if len(text) > 30 and text.isupper() and not original.isupper():
+        return False
+    if not re.search(r'[\u0300-\u036fđĐ]', unicodedata.normalize('NFD', text)):
+        return False
+    if re.search(r'(\b\w{3,}\b)(?:\s+\1){3,}', text, re.I):
+        return False
+    if '$' in original and not re.search(r'USD|đô ?la|\$', text, re.I):
+        return False
+    numbers = quantities(original)
+    if numbers != quantities(text, vi=True) and numbers != quantities(text):
+        return False
+    return all(name.casefold() in text.casefold() for name in BRANDS.findall(original))
 
 
 def translate(lines):
@@ -69,8 +156,9 @@ def translate(lines):
     encoder = sentencepiece.SentencePieceProcessor(model_file=str(root / 'spiece.model'))
     model = ctranslate2.Translator(str(root), compute_type='int8', intra_threads=4)
     unique = list(dict.fromkeys(lines))
-    tokens = [encoder.encode('en: ' + s, out_type=str) + ['</s>'] for s in unique]
-    batch = model.translate_batch(tokens, beam_size=1, max_batch_size=16,
+    masked = [protect(s) for s in unique]
+    tokens = [encoder.encode('en: ' + s, out_type=str) + ['</s>'] for s, _ in masked]
+    batch = model.translate_batch(tokens, beam_size=2, max_batch_size=16,
                                   max_decoding_length=210, repetition_penalty=1.04)
-    return {source: clean_vi(encoder.decode(out.hypotheses[0]))
-            for source, out in zip(unique, batch)}
+    return {source: clean_vi(encoder.decode(out.hypotheses[0]), source, names)
+            for source, (_, names), out in zip(unique, masked, batch)}

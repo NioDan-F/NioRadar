@@ -1,0 +1,312 @@
+'use strict';
+
+// Quick filters only affect this device. Keep full saved stories, but only keys for read history.
+function stringList(key, max) {
+  try {
+    const list = JSON.parse(read(key));
+    return list.filter(value => typeof value === 'string' && value.trim()).slice(-max);
+  } catch { return []; }
+}
+
+const wasRead = new Set(stringList('radarRead', 1000));
+let watched = stringList('radarWords', 20);
+let onlyToday = false, onlyUnread = false, following = false;
+let draft = [];
+const currentDay = () => localDay(Math.floor(Date.now() / 1000));
+const searchIndex = new WeakMap();
+function searchable(item) {
+  if (!searchIndex.has(item)) {
+    searchIndex.set(item, normalize([item.title, item.source, ...(hasSummary(item) ? item.summary : [])].join(' ')));
+  }
+  return searchIndex.get(item);
+}
+
+function matchesWatch(item) {
+  // Match whole terms: "AMD" must not match "AMDocs", "AI" must not match "ai".
+  const text = ' ' + searchable(item).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return watched.some(word => {
+    if (normalize(word) === 'ai') return item.tags.includes('AI');
+    const phrase = normalize(word).replace(/[^a-z0-9]+/g, ' ').trim();
+    return phrase && text.includes(' ' + phrase + ' ');
+  });
+}
+function quickMatch(item) {
+  return (!onlyToday || localDay(item.date) === currentDay())
+    && (!onlyUnread || !wasRead.has(item.id || item.url))
+    && (!following || matchesWatch(item));
+}
+
+function paintQuickFilters() {
+  $('today').setAttribute('aria-pressed', onlyToday);
+  $('unread').setAttribute('aria-pressed', onlyUnread);
+  $('following').setAttribute('aria-pressed', following);
+  $('following').title = watched.length ? watched.join(' · ') : 'Chọn từ khóa muốn theo dõi';
+  $('editWords').hidden = !watched.length;
+}
+
+$('today').onclick = () => { onlyToday = !onlyToday; jump(); };
+$('unread').onclick = () => { onlyUnread = !onlyUnread; jump(); };
+$('following').onclick = () => {
+  if (!watched.length) return editWords();
+  following = !following;
+  jump();
+};
+function editWords() {
+  draft = [...watched];
+  $('newWord').value = '';
+  $('newWord').setCustomValidity('');
+  drawWords();
+  $('watch').showModal();
+}
+function drawWords() {
+  const words = draft.map((word, index) => {
+    const button = node('button', '', word);
+    button.setAttribute('aria-label', 'Bỏ ' + word);
+    button.append(icon('close'));
+    button.onclick = () => { draft.splice(index, 1); drawWords(); };
+    return button;
+  });
+  $('chosenWords').replaceChildren(...words);
+  const suggestions = ['OpenAI','Anthropic','NVIDIA','TSMC','AMD','Intel','ASML','Gemini','RISC-V','Vi mạch','GPU','Robot'];
+  $('wordIdeas').replaceChildren(...suggestions.filter(word => !draft.some(s => normalize(s) === normalize(word))).map(word => {
+    const button = node('button', '', '+ ' + word);
+    button.onclick = () => { addWords(word); };
+    return button;
+  }));
+  $('saveWords').textContent = draft.length ? 'Xem tin theo dõi' : 'Bỏ theo dõi tất cả';
+  $('saveWords').disabled = !draft.length && !watched.length && !$('newWord').value.trim();
+}
+function addWords(input) {
+  const next = [...draft];
+  for (const word of input.split(',').map(s => s.trim()).filter(Boolean)) {
+    if (!/[a-z0-9]/i.test(normalize(word))) {
+      $('newWord').setCustomValidity('Nhập từ khóa có chữ hoặc số.');
+      return $('newWord').reportValidity();
+    }
+    if (!next.some(s => normalize(s) === normalize(word))) next.push(word);
+  }
+  if (next.length > 20) {
+    $('newWord').setCustomValidity('Bạn có thể theo dõi tối đa 20 từ khóa.');
+    return $('newWord').reportValidity();
+  }
+  $('newWord').setCustomValidity('');
+  draft = next;
+  drawWords();
+  return true;
+}
+$('editWords').onclick = editWords;
+$('newWord').oninput = () => { $('newWord').setCustomValidity(''); drawWords(); };
+$('watchForm').onsubmit = e => {
+  e.preventDefault();
+  if (addWords($('newWord').value)) $('newWord').value = '';
+};
+$('saveWords').onclick = () => {
+  if (!addWords($('newWord').value)) return;
+  watched = [...draft];
+  $('watch').close();
+  if (!write('radarWords', JSON.stringify(watched))) notify('Từ khóa chỉ dùng trong phiên này.');
+  resetFilters(false);
+  $('lang').value = preferredLanguage();
+  following = !!watched.length;
+  jump();
+};
+$('closeWatch').onclick = () => $('watch').close();
+
+// Readers can still find alternate reports via the reader, source, search, or date sort.
+function distinctEvents(items) {
+  const seen = new Set();
+  return items.filter(item => {
+    const id = item.event || item.url;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+function relatedTo(item) {
+  return item.event ? feed.filter(x => x.event === item.event && x.url !== item.url) : [];
+}
+function decorateRow(row, content, item) {
+  row.dataset.key = item.id || item.url;
+  row.classList.toggle('seen', wasRead.has(row.dataset.key));
+  const others = relatedTo(item);
+  if (others.length) {
+    const extra = node('div', 'also');
+    extra.append(icon('layers'), node('span', '', 'Cùng sự kiện · ' + others.length + ' bài khác'));
+    content.append(extra);
+  }
+}
+
+function dailyHighlights(rows) {
+  const now = Date.now() / 1000;
+  const ordered = distinctEvents([...rows].sort(byHeat));
+  let pool = ordered.filter(x => localDay(x.date) === currentDay());
+  let label = 'Điểm nóng hôm nay';
+  if (!pool.length) {
+    pool = ordered.filter(x => now - x.date <= day);
+    label = 'Nổi bật 24 giờ qua';
+  }
+  if (!pool.length) {
+    pool = ordered;
+    label = 'Nổi bật gần đây';
+  }
+  // Reserve space for both beats when there is coverage of both.
+  // Avoid letting a burst of stories from one source dominate the daily briefing.
+  const selected = [];
+  const publishers = new Set();
+  for (const story of pool) {
+    if (publishers.has(story.source)) continue;
+    selected.push(story);
+    publishers.add(story.source);
+    if (selected.length === 5) break;
+  }
+  for (const story of pool) {
+    if (selected.length === 5) break;
+    if (!selected.includes(story)) selected.push(story);
+  }
+  for (const topic of ['AI','Chip']) {
+    if (!selected.some(x => x.tags.includes(topic))) {
+      const candidate = pool.find(x => x.tags.includes(topic));
+      if (candidate) selected[selected.length - 1] = candidate;
+    }
+  }
+  $('featureName').textContent = $('briefTitle').textContent = label;
+  $('openBrief').querySelector('span').textContent = 'Đọc nhanh ' + selected.length + ' tin';
+  return selected;
+}
+$('openBrief').onclick = () => {
+  $('briefDate').textContent = 'Cập nhật lúc ' + formatTime(updated) + ' · Theo độ mới và số nguồn đưa tin';
+  $('briefList').replaceChildren(...highlights.map((item,i) => {
+    const box = node('section');
+    const b = node('button', '', item.title);
+    b.onclick = () => openReader(item, highlights);
+    b.setAttribute('aria-haspopup','dialog');
+    box.append(node('strong', '', String(i+1).padStart(2, '0')), byline(item), b, node('p', '', item.summary?.[0]));
+    return box;
+  }));
+  $('brief').showModal();
+  $('brief').querySelector('.scroll').scrollTop = 0;
+};
+$('closeBrief').onclick = () => $('brief').close();
+for (const dialog of [$('brief'), $('watch')]) {
+  dialog.onclick = e => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+  };
+}
+
+let queue = [], current = 0;
+const storyHash = item => '#tin/' + item.id;
+function prepareStory(item, items, fromHistory) {
+  queue = items;
+  current = queue.findIndex(x => x.url === item.url);
+  $('earlier').disabled = current <= 0;
+  $('later').disabled = current < 0 || current >= queue.length - 1;
+  $('readerStatus').hidden = true;
+  $('toast').hidden = true;
+  const others = relatedTo(item);
+  $('related').hidden = !others.length;
+  $('otherReports').replaceChildren(...others.map(x => {
+    const b = node('button');
+    b.append(avatar(x.source), node('span','',publisher(x.source) + ' · ' + x.title), icon('arrow'));
+    b.onclick = () => openReader(x, [item,...others]);
+    return b;
+  }));
+  const id = item.id || item.url;
+  wasRead.delete(id);
+  wasRead.add(id);
+  if (wasRead.size > 1000) wasRead.delete(wasRead.values().next().value);
+  write('radarRead', JSON.stringify([...wasRead]));
+  for (const row of $('list').children) if (row.dataset.key === id) row.classList.add('seen');
+  if (!fromHistory && location.protocol !== 'file:' && item.id) {
+    const state = {radar:true};
+    if (openStory) history.replaceState(history.state, '', storyHash(item));
+    else history.pushState(state, '', storyHash(item));
+  }
+}
+
+function endStory() {
+  if (location.hash.startsWith('#tin/')) {
+    if (history.state?.radar) history.back();
+    else history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (onlyUnread) render(false);
+}
+function followLink() {
+  if (!location.hash.startsWith('#tin/')) {
+    if ($('reader').open) $('reader').close();
+    return;
+  }
+  const item = [...feed, ...saved].find(x => x.id && storyHash(x) === location.hash);
+  if (item) openReader(item, results.includes(item) ? results : [item], true);
+  else notify('Bài này đã ra khỏi bản tin hiện tại.');
+}
+window.addEventListener('hashchange', followLink);
+$('permalink').onclick = async () => {
+  const canLink = location.protocol !== 'file:' && openStory.id && feed.some(x => x.url === openStory.url);
+  const url = canLink ? new URL(storyHash(openStory), location.href).href : openStory.url;
+  try {
+    await navigator.clipboard.writeText(url);
+    notify(canLink ? 'Đã sao chép liên kết tóm tắt' : 'Đã sao chép liên kết gốc');
+  } catch {
+    notify('Chưa sao chép được. Bạn có thể dùng thanh địa chỉ.');
+  }
+};
+function fontSize(large) {
+  $('fontSize').setAttribute('aria-pressed', large);
+  $('reader').classList.toggle('large', large);
+}
+fontSize(read('radarFont') === 'large');
+$('fontSize').onclick = () => {
+  const large = !$('reader').classList.contains('large');
+  fontSize(large);
+  write('radarFont', large ? 'large' : 'normal');
+};
+$('earlier').onclick = () => { if (current > 0) openReader(queue[current-1], queue); };
+$('later').onclick = () => { if (queue[current+1]) openReader(queue[current+1], queue); };
+$('reader').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') $('earlier').click();
+  if (e.key === 'ArrowRight') $('later').click();
+});
+$('backTop').onclick = () => window.scrollTo(0, 0);
+window.addEventListener('scroll', () => { $('backTop').hidden = window.scrollY < 900; }, {passive:true});
+
+function editionStatus() {
+  const status = $('editionStatus');
+  const stale = updated && Date.now() / 1000 - updated > 12 * 3600;
+  status.hidden = navigator.onLine && !stale;
+  status.textContent = navigator.onLine
+    ? 'Bản tin đã hơn 12 giờ chưa cập nhật. Nhấn Làm mới để kiểm tra.'
+    : 'Đang ngoại tuyến. Bạn vẫn có thể đọc tóm tắt và các bài đã lưu.';
+}
+let renderDay = currentDay();
+let lastCheck = Date.now();
+function checkEdition() {
+  editionStatus();
+  if (document.hidden || document.querySelector('dialog[open]')) return;
+  if (currentDay() !== renderDay) {
+    renderDay = currentDay();
+    render(false);
+  }
+  if (navigator.onLine && location.protocol !== 'file:' && Date.now() - lastCheck >= 15 * 60000) {
+    lastCheck = Date.now();
+    refresh(true);
+  }
+}
+window.addEventListener('offline', editionStatus);
+window.addEventListener('online', () => { lastCheck = 0; checkEdition(); });
+document.addEventListener('visibilitychange', checkEdition);
+setInterval(checkEdition, 60000);
+
+syncBookmarks();
+updateStamp();
+paintTheme();
+drawRadar($('radar'));
+renderTrends();
+render();
+followLink();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).catch(() => console.info('Chưa bật được chế độ ngoại tuyến.'));
+}

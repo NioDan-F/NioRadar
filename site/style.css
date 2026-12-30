@@ -364,3 +364,111 @@ body:has(dialog[open]) {overflow:hidden}
   .pick:has(#sort) {padding-inline:5px;font-size:11px}
   .tools,#topics {gap:3px}
 }
+
+/* Daily highlights and the five-story briefing */
+#editionStatus {padding:11px 16px;background:var(--mint);color:var(--accent);margin-top:16px;border-radius:12px}
+#dek {font-size:15px;line-height:1.6;letter-spacing:-.12px;color:#d7e7eb;text-wrap:pretty;overflow-wrap:anywhere;max-width:62ch;margin:0 0 12px}
+#openBrief {border-radius:10px;color:#073831;background:#76f4d0;height:38px;padding:0 15px;letter-spacing:-.2px;font-size:13px;margin-right:8px}
+#openBrief:hover {background:#adffe7}
+#openBrief svg {width:17px;height:17px}
+#brief {width:min(94vw,700px);max-height:88vh;max-height:88dvh;padding:0;overflow:hidden}
+#brief[open] {display:flex;flex-direction:column}
+.scroll {overflow:auto;overscroll-behavior:contain;outline-offset:-4px;padding:20px 28px}
+#briefDate,#watch p {font-size:13px;color:var(--muted)}
+#briefList section {padding:20px 0 20px 42px;position:relative}
+#briefList section+section {border-top:1px solid var(--line)}
+#briefList strong {position:absolute;left:0;top:20px;color:var(--accent);font-size:20px;letter-spacing:-1px}
+#briefList button {text-align:left;font-size:18px;letter-spacing:-.35px}
+#briefList button:hover,#otherReports button:hover {color:var(--accent)}
+#briefList p {font-size:15px;margin-top:8px;line-height:1.65}
+#backTop {position:fixed;bottom:20px;right:18px;z-index:3;width:42px;height:42px;border-radius:50%;background:var(--ink);color:var(--panel);box-shadow:0 5px 16px #07172822}
+#backTop svg {transform:rotate(-90deg)}
+
+/* Subscriptions, quick filters and reading progress */
+.quick,.also,#watchForm,#chosenWords,#wordIdeas {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.quick {margin:-4px 0 14px;gap:6px}
+.quick button,#chosenWords button,#wordIdeas button {font-size:12px;padding:6px 11px;min-height:32px;letter-spacing:-.12px;font-weight:400;border-radius:18px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.quick button[aria-pressed=true],#chosenWords button,#fontSize[aria-pressed=true] {color:var(--accent);background:var(--mint);border-color:var(--bright)}
+.quick button:hover,#wordIdeas button:hover {color:var(--accent);border-color:var(--bright)}
+#editWords {padding:5px 8px}
+#editWords svg,#chosenWords svg,.also svg {width:15px;height:15px}
+#hotNote {margin:0 0 0 auto;font-size:12px}
+article.seen .headline {color:var(--muted);font-weight:400}
+article.seen .meta:after {content:'✓';color:var(--accent);font-weight:700}
+.also {color:var(--accent);font-weight:700;gap:6px;font-size:12px;margin-top:10px}
+#watch p {margin:8px 0 15px}
+#newWord {font-size:16px;flex:1;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+#watchForm button,#saveWords {background:var(--ink);color:var(--panel);border-radius:10px;height:44px;padding:0 14px}
+#saveWords {margin-top:20px;width:100%}
+button:disabled {opacity:.45;cursor:default}
+#watch h3 {font-size:14px;margin:16px 0 10px}
+#chosenWords {margin-top:12px}
+#chosenWords button,#active button {overflow-wrap:anywhere}
+#watch :is(#chosenWords,#wordIdeas) button {font-size:13px}
+#active button {max-width:100%}
+#watch {max-height:86dvh}
+
+/* The original article is always one tap away, even for long digests. */
+.reader-top .icon,.reader-bottom .icon {margin:0}
+.reader-top {gap:5px}
+.reader-bottom {display:flex;gap:10px;align-items:center;flex:none;border-top:1px solid var(--line);padding:14px 22px}
+.reader-bottom .icon {color:var(--ink);border:1px solid var(--line)}
+#original {flex:1;margin:0;font-size:14px;padding:11px}
+#readerBody {padding-bottom:20px}
+#reader.large #readerBody :is(p:not(#attribution),ul) {font-size:19px}
+#readerStatus {position:absolute;left:50%;bottom:84px;transform:translateX(-50%);border-radius:16px;color:var(--panel);background:var(--ink);padding:9px 14px;font-size:13px;text-align:center;width:max-content;max-width:90%}
+#related h3 {margin:20px 0 8px}
+#otherReports button {display:flex;width:100%;text-align:left;justify-content:flex-start;font-size:14px;padding:12px 0;gap:12px}
+#otherReports button+button {border-top:1px solid var(--line)}
+#otherReports svg {margin-left:auto;color:var(--accent);width:16px}
+@media (max-width:920px){
+  #dek {font-size:14px}
+  #openBrief {margin:0}
+  .feature {width:66%}
+  #by {gap:6px}
+}
+@media (max-width:760px){
+  #hotNote {display:none}
+  .feature {width:86%}
+  #leadTags:before {margin:0 8px 0 1px}
+  .quick {margin:0 0 12px}
+  .quick button {color:var(--ink)}
+  #controls {gap:6px}
+}
+@media (max-width:600px){
+  .feature {width:100%;padding:20px}
+  #dek {font-size:13px;line-height:1.55;margin-bottom:8px}
+  #leadTags {font-size:10px}
+  .eyebrow {letter-spacing:.85px;gap:6px}
+  #featureName {white-space:nowrap}
+  #openBrief {padding:0 11px;gap:6px;font-size:12px}
+  #openBrief svg {display:none}
+  #controls>.prev,#controls>.next {width:34px;height:34px}
+  #pages button:after {width:9px}
+  #pages button[aria-current=true]:after {width:18px}
+  #pages {margin-left:auto}
+  #briefList strong {font-size:16px}
+  #briefList section {padding-left:31px}
+  #briefList button {font-size:16px}
+  #briefList .meta {flex-wrap:wrap}
+  #brief .scroll {padding:16px}
+  #briefDate {font-size:12px}
+  .reader-bottom {gap:7px;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  #original {font-size:13px;padding:9px 6px;min-height:44px;gap:5px}
+  #readerStatus {bottom:calc(73px + env(safe-area-inset-bottom))}
+  #otherReports button {font-size:13px}
+  .quick button {padding:5px 10px}
+  .also {font-size:11px}
+  #backTop {bottom:calc(13px + env(safe-area-inset-bottom));right:14px}
+}
+@media (max-width:370px) {
+  .feature {padding:17px 15px}
+  #leadTags {display:none}
+  #pages button {padding-inline:2px}
+  #pages button:after {width:6px}
+  #pages button[aria-current=true]:after {width:12px}
+  #openBrief {padding:0 8px}
+  .quick {gap:4px}
+  .quick button {font-size:11px;padding:5px 8px}
+  #reader .reader-top {padding-left:14px;gap:2px}
+}

@@ -1,0 +1,137 @@
+'use strict';
+// Usage: node tests/reader.cjs http://127.0.0.1:4349/ (requires Playwright)
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+
+async function test(browser, url) {
+  const context = await browser.newContext({viewport:{width:390,height:820},timezoneId:'America/Los_Angeles'});
+  const p = await context.newPage();
+  p.setDefaultTimeout(8000);
+  const errors = [];
+  p.on('pageerror', err => errors.push(err.message));
+  const click = sel => p.locator(sel).first().click();
+  const label = sel => p.locator(sel).first().innerText();
+  const view = sel => p.locator(sel).first().waitFor({state:'visible'});
+  const closeReader = async () => {
+    await click('#closeStory');
+    await p.waitForFunction(() => !location.hash.startsWith('#tin/'));
+  };
+  assert.equal((await p.goto(url)).status(),200);
+  await view('#openBrief');
+  const info = await p.evaluate(() => ({
+    total: news.items.length, groups: new Set(news.items.map(x=>x.event)).size,
+    sources:new Set(news.items.map(x=>x.source)).size,
+    translated:news.items.filter(x=>x.originalLang==='en').length,
+    complete:news.items.every(x=>x.vi && x.summary.length >= 3 && /^https:\/\//.test(x.url)),
+    date:new Date(news.updated * 1000).toISOString()
+  }));
+  assert.ok(info.complete);
+  assert.equal(parseInt(await label('#count')),info.groups);
+  console.log('Edition',info);
+  for (const width of [320,360,375,390,412,600,768,920,1024,1440]) {
+    await p.setViewportSize({width,height:810});
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'overflow '+width);
+  }
+  await p.setViewportSize({width:390,height:810});
+  await click('#openBrief');
+  await view('#briefList button');
+  const size = await p.locator('#briefList button').count();
+  assert.ok(size > 0 && size <= 5);
+  await click('#briefList button');
+  await view('#points li');
+  const first = await label('#readerTitle');
+  assert.equal(first,await label('#lead'));
+  assert.ok((await p.locator('#original').getAttribute('href')).startsWith('https://'));
+  assert.ok(await p.evaluate(() => document.querySelector('#original').getBoundingClientRect().bottom <= innerHeight));
+  const deepLink=p.url();
+  assert.match(deepLink,/#tin\/[a-f\d]{16}$/);
+  await click('#fontSize');
+  await click('#saveStory');
+  if (size > 1) {
+    await p.keyboard.press('ArrowRight');
+    assert.notEqual(await label('#readerTitle'),first);
+    await click('#earlier');
+  }
+  await closeReader();
+  await click('#closeBrief');
+  await click('#saved');
+  assert.equal(await label('.headline'),first);
+  await p.reload();
+  await click('#saved');
+  assert.equal(await label('.headline'),first);
+  await click('.headline');
+  assert.equal(await p.locator('#fontSize').getAttribute('aria-pressed'),'true');
+  await p.goBack();
+  await p.locator('#reader').waitFor({state:'hidden'});
+  await click('#saved');
+  await click('#unread');
+  assert.ok(!(await p.locator('.headline').allInnerTexts()).includes(first));
+  await click('#unread');
+  await click('#today');
+  const today=await p.evaluate(()=>results.every(x=>localDay(x.date)===currentDay()));
+  assert.ok(today);
+  await click('#today');
+  await click('#following');
+  await p.fill('#newWord','NVIDIA, Nvidia, TSMC');
+  await click('#saveWords');
+  assert.equal(await p.evaluate(()=>watched.length),2);
+  assert.equal(await p.evaluate(()=>results.every(matchesWatch)),true);
+  await click('#following');
+  await click('#openSearch');
+  await p.fill('#query','sdfxy987noresults');
+  await view('#empty');
+  await click('#clear');
+  await click('#chooseSource');
+  await click('#directoryList button');
+  assert.ok(await p.evaluate(()=>results.every(x=>x.source===source)));
+  await click('#active button');
+  await click('[data-topic="Chip"]');
+  assert.ok(await p.evaluate(()=>results.length>0 && results.every(x=>x.tags.includes('Chip'))));
+  await click('[data-topic=""]');
+  await p.selectOption('#lang','en');
+  assert.ok(await p.evaluate(()=>results.length>0 && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
+  await p.selectOption('#lang','');
+  await p.selectOption('#sort','new');
+  assert.equal(parseInt(await label('#count')),info.total);
+  await click('#more');
+  assert.ok(await p.locator('article').count()>12);
+  await p.selectOption('#sort','hot');
+  await click('#theme');
+  await p.goto(deepLink);
+  await view('#reader');
+  assert.equal(await label('#readerTitle'),first);
+  await closeReader();
+  if(await p.locator('article .also').count()){
+    await click('article:has(.also) .headline');
+    const primary=await label('#readerTitle');
+    await click('#otherReports button');
+    assert.notEqual(await label('#readerTitle'),primary);
+    await closeReader();
+  }
+  await click('#refresh');
+  await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  console.log('Refresh',await label('#toast'));
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
+  await context.setOffline(true);
+  await p.reload();
+  await view('#editionStatus');
+  await view('#lead');
+  await click('#saved');
+  assert.equal(await label('.headline'),first);
+  await click('.headline');
+  await view('#points li');
+  await closeReader();
+  await click('#saved');
+  await click('#refresh');
+  await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  assert.match(await label('#toast'),/Chưa tải được/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: layout, reader, bookmarks, filters, deep links, offline mode');
+  await context.close();
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.CHANNEL || undefined,headless:true});
+  try {await test(browser,process.argv[2]||'http://127.0.0.1:4349/');}
+  finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

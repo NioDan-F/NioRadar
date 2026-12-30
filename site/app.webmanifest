@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "NioRadar · Tin AI và bán dẫn",
+  "short_name": "NioRadar",
+  "description": "Đọc điểm nóng, tóm tắt và tin mới về trí tuệ nhân tạo và bán dẫn bằng tiếng Việt.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0b2536",
+  "background_color": "#f5f7f9",
+  "categories": ["news", "education"],
+  "icons": [
+    { "src": "app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
