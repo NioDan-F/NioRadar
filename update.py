@@ -153,7 +153,7 @@ def read_feed(spec, now, previous):
     try:
         raw = download(url)
         if url == TSMC_NEWS:
-            entries = list(chip_reports(raw))
+            entries = list(chip_reports(raw, article_download, articles))
             print('TSMC independent index:',len(entries))
         elif name in INDEX:
             entries = []
@@ -198,7 +198,7 @@ def read_feed(spec, now, previous):
                     tags = ['Chip']
             if name == 'Meta AI' and not tags and re.search(r'\b(?:Llama|Meta AI)\b', title):
                 tags.append('AI')
-            if not tags or not valid_link(link, host) or not 0 <= now - date <= 30 * DAY:
+            if not tags or not valid_link(link, host) or date > now or (now+25200)//DAY - (date+25200)//DAY > 30:
                 continue
             if not title or re.search(r'\b(deals?|save \$|saving \$|discount|giveaway)\b', title, re.I):
                 continue
@@ -271,12 +271,15 @@ def recover(item):
         doc = lxml.html.fromstring(raw.decode('utf-8','replace'))
         titles = doc.xpath('//meta[@property="og:title"]/@content') or doc.xpath('//h1//text()')
         if not titles or not plain(titles[0]):
+            print('Backfill missing original title:',item['source'],item['url'].split('?')[0])
             return None
         title = plain(titles[0])
         lead = next(iter(doc.xpath('//meta[@name="description"]/@content')), '')
         css = next((f[3] for f in FEEDS if f[0]==item['source']), '')
         body = paragraphs(raw,css) or paragraphs(raw,'@main')
         summary = summarize(title,plain(lead),body)
+        if not summary:
+            print('Backfill missing body:',item['source'],item['url'].split('?')[0])
         if summary:
             return dict(item,title=title,summary=summary,vi=False,restored=True)
     except Exception as err:
@@ -312,7 +315,7 @@ def localize(rows):
                 summary = list(aligned)
                 title_ok = True
         if len(summary) < 3 or not title_ok:
-            if item.get('source') in OFFICIAL:
+            if item.get('source') in OFFICIAL or item.get('restored'):
                 print(item['source'], 'translation rejected: title', title_ok,
                       'sentences', len(summary), item.get('url', '').split('?')[0])
             continue

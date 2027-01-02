@@ -25,13 +25,16 @@ def entry(title, link, date, description=''):
     return item
 
 
-def publication_date(page):
+def publication_date(page, card=None):
     # Ignore placeholders in JSON-LD, linked articles and copyright footers.
     values = page.xpath('//meta[@property="article:published_time"]/@content')
     values += re.findall(r'"datePublished"\s*:\s*"([^"]+)"', page.text_content())
     values += page.xpath('//time/@datetime|//time/text()')
     heading = ' '.join(page.xpath('//main//text()[not(ancestor::script or ancestor::style or ancestor::footer)]'))[:1200]
     values += re.findall(r'\b(?:[A-Z][a-z]{2,8} \d{1,2}, 20\d{2}|\d{1,2} [A-Z][a-z]{2,8} 20\d{2}|20\d\d[-/]\d\d[-/]\d\d)\b', plain(heading))
+    if card is not None:
+        values += card.xpath('.//time/@datetime')
+        values += re.findall(r'[A-Z][a-z]{2,8} \d{1,2}, 20\d{2}', plain(' '.join(card.itertext())))
     for value in values:
         value = plain(value).replace('/', '-')
         try:
@@ -45,34 +48,51 @@ def publication_date(page):
     return None
 
 
-def chip_reports(raw):
-    """Independent TSMC coverage. Keep the reporting outlet as publisher."""
+def chip_reports(raw, download=None, articles=None):
+    """Only accept direct article URLs from the publisher's own topic page."""
     doc = lxml.html.fromstring(raw.decode('utf8','replace'))
     seen = set()
-    for a in doc.xpath('//a[@href]'):
+    anchors = doc.xpath('//a[@href]')
+    anchors.sort(key=lambda a: 'tsmc' not in a.get('href').lower())
+    for a in anchors:
         url = urljoin('https://www.tomshardware.com/', a.get('href')).split('?')[0].split('#')[0]
-        if not re.fullmatch(r'https://www.tomshardware.com/[a-z0-9/-]+',url) or url in seen:
+        path = urlsplit(url).path
+        if (not url.startswith('https://www.tomshardware.com/') or url in seen
+                or path.startswith(('/tag/', '/author/', '/feeds/')) or path.count('/')<2):
             continue
-        cards = a.xpath('ancestor-or-self::*[.//time[@datetime] and .//h3][1]')
-        if not cards:
+        label = plain(' '.join(a.itertext()))
+        headings = a.xpath('.//h3|.//h2')
+        title = plain(headings[0].text_content()) if headings else ''
+        if 'premium' in label.lower() or ('tsmc' not in (path+label).lower() and not title):
             continue
-        card = cards[0]
-        titles = card.xpath('.//h3')
-        dates = card.xpath('.//time/@datetime')
-        if len(titles)!=1 or len(dates)!=1:
+        if not title and len(path.rsplit('/',1)[-1])<18:
             continue
-        title = plain(titles[0].text_content())
-        if not title or not a.xpath('.//h3') and title not in plain(a.text_content()):
-            continue
+        if len(seen)>=8:
+            break
         seen.add(url)
-        yield entry(title,url,dates[0])
+        dates = a.xpath('.//time/@datetime') or a.xpath('ancestor::article[1]//time/@datetime')
+        date = dates[0] if dates else None
+        if not (title and date) and download:
+            try:
+                page_bytes = download(url)
+                page = lxml.html.fromstring(page_bytes.decode('utf8','replace'))
+                titles = page.xpath('//meta[@property="og:title"]/@content') or page.xpath('//h1//text()')
+                title = plain(titles[0]) if titles else title
+                date = publication_date(page) or date
+                if articles is not None:
+                    articles[url] = page_bytes
+            except (OSError,ValueError,lxml.etree.ParserError):
+                continue
+        if title and date and 'tsmc' in (title+label+path).lower():
+            yield entry(title,url,date)
 
 
 def index_items(name, raw, download):
     base = CHANNELS[name]
     doc = lxml.html.fromstring(raw.decode('utf8', 'replace'))
     seen = set()
-    for href in doc.xpath('//a/@href'):
+    for card in doc.xpath('//a[@href]'):
+        href = card.get('href')
         url = urljoin(base, href).split('?')[0].split('#')[0]
         if not url.startswith('https://' + urlsplit(base).netloc + '/') or url in seen:
             continue
@@ -86,8 +106,9 @@ def index_items(name, raw, download):
             page = lxml.html.fromstring(raw_article.decode('utf8', 'replace'))
             titles = (page.xpath('//meta[@property="og:title"]/@content') or
                       page.xpath('//h1//text()') or page.xpath('//title/text()'))
-            date = publication_date(page)
+            date = publication_date(page, card)
             if titles and date:
+                print(name, 'verified date', date, url)
                 yield entry(plain(titles[0]), url, date), raw_article
             else:
                 print(name, 'no verified publication date or title:', url)

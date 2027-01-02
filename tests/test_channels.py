@@ -31,3 +31,9 @@ class NewChannels(TestCase):
             with self.assertRaises(HTTPError):
                 update.download('https://example.org/feed')
             self.assertEqual(call.call_count, 1)
+
+    def test_mistral_date_from_matching_card(self):
+        listing = b'<a href="/news/demo"><span>Demo</span>December 3, 2026 By Mistral</a>'
+        fetch = Mock(return_value=b'<script>{"datePublished":"[launch date]"}</script><main><h1>Research report</h1></main>')
+        row = next(index_items('Mistral AI',listing,fetch))[0]
+        self.assertEqual(row.findtext('pubDate'),'2026-12-03')
