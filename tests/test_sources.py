@@ -36,3 +36,13 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].findtext('link'), 'https://www.anthropic.com/news/claude')
         self.assertEqual(published(items[0].findtext('pubDate')), 1798761600)
+
+    def test_newsroom_date_outside_headline(self):
+        from sources import newsroom
+        from update import published
+        raw = (b'<li><a href="/claude-release">New Claude release</a><time>Dec 21, 2026</time></li>'
+               b'<li><a href="/news/no-date">No date available</a></li>')
+        entries = list(newsroom(raw))
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].findtext('title'), 'New Claude release')
+        self.assertEqual(published(entries[0].findtext('pubDate')), published('2026-12-21T00:00:00Z'))

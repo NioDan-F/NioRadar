@@ -40,7 +40,7 @@ jobs:
         run: |
           python tests/validate_site.py
           for file in site/*.js; do node --check "$file"; done
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
   publish:

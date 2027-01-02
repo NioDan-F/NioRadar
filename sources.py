@@ -19,12 +19,15 @@ def newsroom(raw):
     """Convert dated articles from Anthropic's news index into RSS-like entries."""
     doc = lxml.html.fromstring(raw.decode('utf-8', errors='replace'))
     seen = set()
-    for a in doc.xpath('//a[starts-with(@href,"/news/")]'):
-        path = a.get('href')
-        if path in seen or not re.fullmatch(r'/news/[A-Za-z0-9-]+/?', path):
+    for a in doc.xpath('//a[@href]'):
+        path = a.get('href').removeprefix('https://www.anthropic.com')
+        if path in seen or not re.fullmatch(r'/(?:news/|research/)?[A-Za-z0-9-]+/?', path):
             continue
-        parts = [' '.join(t.split()) for t in a.itertext() if t.strip()]
-        stamp = a.xpath('.//time/@datetime')
+        # The date may be outside the headline link, in the same list item.
+        # Never take a date from the entire page or a neighbouring story.
+        card = next(iter(a.xpath('ancestor::*[self::li or self::article][1]')), a)
+        parts = [' '.join(t.split()) for t in card.itertext() if t.strip()]
+        stamp = card.xpath('.//time/@datetime')
         try:
             if stamp:
                 date = dt.date.fromisoformat(stamp[0][:10])
@@ -34,13 +37,17 @@ def newsroom(raw):
         except (ValueError, StopIteration):
             continue
         titles = a.xpath('.//h2|.//h3|.//h4')
-        title = titles[0].text_content().strip() if titles else max(parts, key=len, default='')
-        if len(title) < 12:
+        title = titles[0].text_content().strip() if titles else ' '.join(a.text_content().split())
+        title = re.sub(r'^[A-Z][a-z]{2} \d{1,2}, \d{4}\s*', '', title)
+        if not 12 <= len(title) <= 160 or title.endswith('.'):
             continue
         item = ET.Element('item')
         ET.SubElement(item, 'title').text = title
         ET.SubElement(item, 'link').text = 'https://www.anthropic.com' + path
         ET.SubElement(item, 'pubDate').text = date.strftime('%d %b %Y 00:00:00 +0000')
+        descriptions = [t for t in parts if len(t) > len(title) and t.endswith('.')]
+        if descriptions:
+            ET.SubElement(item, 'description').text = descriptions[0]
         seen.add(path)
         yield item
 

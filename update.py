@@ -77,7 +77,10 @@ def published(raw):
     try:
         value = email.utils.parsedate_to_datetime(raw)
     except (TypeError, ValueError):
-        value = dt.datetime.strptime(raw, '%m/%d/%Y %I:%M:%S %p')
+        try:
+            value = dt.datetime.fromisoformat(raw.replace('Z', '+00:00'))
+        except ValueError:
+            value = dt.datetime.strptime(raw, '%m/%d/%Y %I:%M:%S %p')
     if not value.tzinfo:
         value = value.replace(tzinfo=VN)
     return int(value.timestamp())
