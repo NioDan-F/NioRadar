@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from translate import translate, usable_translation, translate_headline
-from extract import plain, paragraphs, summarize, sentences, terms, _repeat
+from extract import plain, paragraphs, summarize, sentences, terms, _repeat, public_story_text
 from ranking import rank
 from discover import collect, week
 from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
@@ -277,15 +277,20 @@ def recover(item):
         lead = next(iter(doc.xpath('//meta[@name="description"]/@content')), '')
         css = next((f[3] for f in FEEDS if f[0]==item['source']), '')
         candidates = [paragraphs(raw,css), paragraphs(raw,'@story'), paragraphs(raw,'@main')]
+        if item['source']=='Tom’s Hardware':
+            candidates.extend([paragraphs(raw,'text-copy'), paragraphs(raw,'bodyCopy'), paragraphs(raw,'article-body')])
+            visible = public_story_text(doc)
+            if len(visible)>=3 and terms(title) & terms(' '.join(visible[:3])):
+                candidates.append(visible)
         body = max(candidates, key=len)
         summary = summarize(title,plain(lead),body)
         if not summary:
-            print('Backfill insufficient text:',item['source'],len(body),'paragraphs',len(raw),'bytes',item['url'].split('?')[0])
+            print('Backfill insufficient text:',item['source'],len(body),'paragraphs',len(doc.xpath('//p')),'p tags',len(doc.xpath('//h1')),'headings',item['url'].split('?')[0])
         else:
             # Keep a few alternatives in case the translator drops a unit or model name.
             for paragraph in body[:25]:
                 for line in sentences(paragraph):
-                    if len(summary)<9 and not any(_repeat(terms(line), terms(other)) for other in [title,*summary]):
+                    if len(summary)<14 and not any(_repeat(terms(line), terms(other)) for other in [title,*summary]):
                         summary.append(line)
         if summary:
             return dict(item,title=title,summary=summary,vi=False,restored=True)

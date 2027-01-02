@@ -43,3 +43,11 @@ class ExtractionTests(unittest.TestCase):
         extra = 'Kế hoạch sản xuất hàng loạt dự kiến được công bố vào đầu năm tới.'
         self.assertEqual(summarize('Vi mạch mới', first, [repeated, other, extra]),
                          [first, other, extra])
+
+
+    def test_prose_without_article_landmark(self):
+        from extract import public_story_text
+        import lxml.html
+        text = 'The manufacturer launched three processors for laptop computers in December.'
+        html = f'<p>{text}</p><h1>Processors</h1><section><p>{text}</p></section><footer><p>{text} Footer</p></footer><aside><p>{text} Sidebar</p></aside>'
+        self.assertEqual(public_story_text(lxml.html.fromstring(html)),[text])

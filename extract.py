@@ -152,3 +152,27 @@ def summarize(title, lead, body):
         used.append(words[index])
     summary = [first] + [lines[i] for i in sorted(chosen)]
     return summary if len(summary) >= 3 else []
+
+
+
+def public_story_text(doc):
+    """Visible prose following a headline, for layouts without article/main landmarks."""
+    if not doc.xpath('//h1'):
+        return []
+    out = []
+    for p in doc.xpath('(//h1)[1]/following::p'):
+        if p.xpath('ancestor::nav|ancestor::aside|ancestor::footer|ancestor::header|ancestor::form|'
+                   'ancestor::figure|ancestor::dialog|ancestor::table|ancestor::noscript|'
+                   'ancestor-or-self::*[@hidden or @aria-hidden="true"]'):
+            continue
+        trail = ' '.join((el.get('id','')+' '+el.get('class','')).lower() for el in p.iterancestors() if el.tag!='body')
+        if NOISE.search(trail) or re.search('signup|recirculat|legal|privacy|consent|modal|cookie|shopping|subscription|newsletter|paywall',trail):
+            continue
+        line = plain(p.text_content())
+        if len(line) < 46 or JUNK.search(line) or re.search(
+                r'by submitting|agree to|email address|affiliate commission|terms and conditions|'
+                r'contact me|preferred source|has been writing|sign in|^join the|^follow ',line,re.I):
+            continue
+        if line not in out:
+            out.append(line)
+    return out[:40]
