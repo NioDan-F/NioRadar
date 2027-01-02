@@ -28,6 +28,14 @@ async function test(browser, url) {
   assert.ok(info.complete);
   assert.equal(parseInt(await label('#count')),info.groups);
   console.log('Edition',info);
+  await p.selectOption('#company','Google');
+  assert.ok(await p.evaluate(()=>results.length && results.every(x=>brands.Google.test(searchable(x)))));
+  await p.selectOption('#company','');
+  await p.evaluate(()=>localStorage.setItem('radarPrevious',JSON.stringify(feed.slice(1).map(x=>x.id))));
+  await p.reload();
+  await click('#sinceVisit');
+  assert.ok(await p.evaluate(()=>results.length===1 && results[0].id===feed[0].id));
+  await click('#sinceVisit');
   for (const width of [320,360,375,390,412,600,768,920,1024,1440]) {
     await p.setViewportSize({width,height:810});
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'overflow '+width);

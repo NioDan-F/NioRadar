@@ -99,7 +99,7 @@ $('lang').value = preferredLanguage();
 
 function updateStamp() {
   editionStatus();
-  $('stamp').textContent = updated ? 'Cập nhật ' + formatTime(updated) : 'Chưa có dữ liệu';
+  $('stamp').textContent = feed.length ? 'Tin mới nhất ' + formatTime(feed[0].date) : 'Chưa có dữ liệu';
 }
 
 function syncBookmarks() {
@@ -134,6 +134,7 @@ async function refresh(quiet = false) {
     const added = latest.filter(x => !known.has(x.url)).length;
     feed = latest;
     updated = data.updated;
+    recordVisit();
     syncBookmarks();
     updateStamp();
     renderTrends();
@@ -328,7 +329,7 @@ function byHeat(a, b) {
 const positions = [[123, -84], [-139, -42], [56, 86], [-94, 99], [165, 44]];
 function setupFeature() {
   const display = !inSaved && !topic && !source && !keyword && !$('query').value.trim()
-    && !onlyToday && !onlyUnread && !following && results.length > 0;
+    && !sinceVisit && !$('company').value && !onlyToday && !onlyUnread && !following && results.length > 0;
   $('spotlight').hidden = !display;
   if (!display) return;
   highlights = dailyHighlights(results);
@@ -583,7 +584,8 @@ function changeLanguage(value) {
   if (!inSaved) write('radarOrigin', value);
 }
 function resetFilters(persist = true) {
-  onlyToday = onlyUnread = following = false;
+  $('company').value = '';
+  sinceVisit = onlyToday = onlyUnread = following = false;
   topic = source = keyword = $('query').value = '';
   if (persist) changeLanguage('');
   else $('lang').value = '';
@@ -596,7 +598,8 @@ function jump() {
 function navigate(bookmarksMode) {
   inSaved = bookmarksMode;
   $('lang').value = bookmarksMode ? '' : preferredLanguage();
-  onlyToday = onlyUnread = following = false;
+  $('company').value = '';
+  sinceVisit = onlyToday = onlyUnread = following = false;
   topic = source = keyword = $('query').value = '';
   $('sort').value = 'hot';
   $('openSearch').setAttribute('aria-expanded', 'false');

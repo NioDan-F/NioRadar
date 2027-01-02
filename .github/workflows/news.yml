@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '17 0,6,12,18 * * *'
+    - cron: '17 */2 * * *'
 permissions:
   contents: read
 concurrency:
@@ -15,16 +15,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
-      - uses: actions/cache@v4
+      - run: node tests/cache.cjs
+      - name: Test reader on Chromium with the committed edition
+        if: github.event_name != 'schedule'
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          python -m http.server 4349 --bind 127.0.0.1 --directory site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          CHANNEL=chrome node tests/reader.cjs
+      - uses: actions/cache@v5
         with:
           path: ~/.cache/nioradar/envit5
           key: envit5-${{ hashFiles('translate.py') }}
@@ -34,7 +43,7 @@ jobs:
         run: |
           python tests/validate_site.py
           for file in site/*.js; do node --check "$file"; done
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
   publish:
@@ -47,5 +56,5 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: publish

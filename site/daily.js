@@ -11,6 +11,30 @@ function stringList(key, max) {
 const wasRead = new Set(stringList('radarRead', 1000));
 let watched = stringList('radarWords', 20);
 let onlyToday = false, onlyUnread = false, following = false;
+let sinceVisit = false;
+const previousIds = new Set(stringList('radarPrevious', 400));
+const newArrival = item => previousIds.size > 0 && !previousIds.has(item.id);
+function recordVisit() {
+  if (feed.length && updated >= Number(read('radarLastEdition') || 0)) {
+    if (write('radarPrevious', JSON.stringify(feed.map(x => x.id)))) {
+      write('radarLastEdition', String(updated));
+    }
+  }
+}
+recordVisit();
+const brands = {
+  OpenAI: /\b(openai|chatgpt|codex|gpt)\b/,
+  Anthropic: /\b(anthropic|claude)\b/,
+  Google: /\b(google|deepmind|gemini|alphabet)\b/,
+  NVIDIA: /\b(nvidia|geforce|cuda)\b/,
+  AMD: /\b(amd|ryzen|radeon|epyc)\b/,
+  Intel: /\b(intel|xeon)\b/,
+  TSMC: /\btsmc\b/,
+  Microsoft: /\b(microsoft|azure|copilot)\b/,
+  Apple: /\b(apple|iphone|macbook|ipad)\b/
+};
+$('company').onchange = () => jump();
+$('sinceVisit').onclick = () => { sinceVisit = !sinceVisit; jump(); };
 let draft = [];
 const currentDay = () => localDay(Math.floor(Date.now() / 1000));
 const searchIndex = new WeakMap();
@@ -31,12 +55,20 @@ function matchesWatch(item) {
   });
 }
 function quickMatch(item) {
-  return (!onlyToday || localDay(item.date) === currentDay())
+  const company = $('company').value;
+  return (!company || brands[company].test(searchable(item)))
+    && (!sinceVisit || newArrival(item))
+    && (!onlyToday || localDay(item.date) === currentDay())
     && (!onlyUnread || !wasRead.has(item.id || item.url))
     && (!following || matchesWatch(item));
 }
 
 function paintQuickFilters() {
+  const arrivals = feed.filter(newArrival).length;
+  $('sinceVisit').hidden = inSaved || (!arrivals && !sinceVisit);
+  $('sinceVisit').textContent = 'Từ lần trước · ' + arrivals;
+  $('sinceVisit').setAttribute('aria-pressed', sinceVisit);
+  $('company').classList.toggle('changed', !!$('company').value);
   $('today').setAttribute('aria-pressed', onlyToday);
   $('unread').setAttribute('aria-pressed', onlyUnread);
   $('following').setAttribute('aria-pressed', following);
@@ -141,7 +173,10 @@ function dailyHighlights(rows) {
   const now = Date.now() / 1000;
   const ordered = distinctEvents([...rows].sort(byHeat));
   let pool = ordered.filter(x => localDay(x.date) === currentDay());
-  let label = 'Điểm nóng hôm nay';
+  const hour = Math.floor(now / 3600 + 7) % 24;
+  let label = hour < 12 ? 'Bản tin sáng' : hour < 18 ? 'Bản tin chiều' : 'Bản tin tối';
+  const recent = pool.filter(x => now - x.date <= 6 * 3600);
+  if (recent.length >= 5) pool = recent;
   if (!pool.length) {
     pool = ordered.filter(x => now - x.date <= day);
     label = 'Nổi bật 24 giờ qua';
@@ -175,7 +210,7 @@ function dailyHighlights(rows) {
   return selected;
 }
 $('openBrief').onclick = () => {
-  $('briefDate').textContent = 'Cập nhật lúc ' + formatTime(updated) + ' · Theo độ mới và số nguồn đưa tin';
+  $('briefDate').textContent = 'Kiểm tra nguồn lúc ' + formatTime(updated) + ' · Theo độ mới và số nguồn đưa tin';
   $('briefList').replaceChildren(...highlights.map((item,i) => {
     const box = node('section');
     const b = node('button', '', item.title);
@@ -276,18 +311,24 @@ window.addEventListener('scroll', () => { $('backTop').hidden = window.scrollY <
 function editionStatus() {
   const status = $('editionStatus');
   const stale = updated && Date.now() / 1000 - updated > 12 * 3600;
-  status.hidden = navigator.onLine && !stale;
+  const quiet = feed.length && Date.now() / 1000 - feed[0].date > day;
+  status.hidden = navigator.onLine && !stale && !quiet;
+  if (navigator.onLine && quiet && !stale) {
+    status.textContent = 'Đã kiểm tra nguồn nhưng chưa có bài mới trong 24 giờ qua.';
+    return;
+  }
   status.textContent = navigator.onLine
     ? 'Bản tin đã hơn 12 giờ chưa cập nhật. Nhấn Làm mới để kiểm tra.'
     : 'Đang ngoại tuyến. Bạn vẫn có thể đọc tóm tắt và các bài đã lưu.';
 }
-let renderDay = currentDay();
+const briefSlot = () => Math.floor((Date.now() / 3600000 + 7) / 6);
+let renderDay = briefSlot();
 let lastCheck = Date.now();
 function checkEdition() {
   editionStatus();
   if (document.hidden || document.querySelector('dialog[open]')) return;
-  if (currentDay() !== renderDay) {
-    renderDay = currentDay();
+  if (briefSlot() !== renderDay) {
+    renderDay = briefSlot();
     renderTrends();
     render(false);
   }
