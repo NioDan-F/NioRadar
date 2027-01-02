@@ -6,11 +6,11 @@ function visitBaseline(last) {
   try {
     const key = 'radarVisit';
     const prior = JSON.parse(sessionStorage.getItem(key));
-    const baseline = prior && Date.now() - prior.time < 1800000 && Array.isArray(prior.ids)
+    const baseline = prior && prior.ids?.length && Date.now() - prior.time < 1800000 && Array.isArray(prior.ids)
       ? prior.ids : last;
     const touch = () => sessionStorage.setItem(key, JSON.stringify({time:Date.now(),ids:baseline}));
     touch();
-    window.addEventListener('pagehide', touch);
+    window.addEventListener('pagehide', () => { if (sessionStorage.getItem(key)) touch(); });
     return new Set(baseline);
   } catch { return new Set(last); }
 }

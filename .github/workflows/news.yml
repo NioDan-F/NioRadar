@@ -40,6 +40,8 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
           CHANNEL=chrome node tests/reader.cjs
+      - name: Record public edition statistics in the Actions summary
+        run: python tests/snapshot.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

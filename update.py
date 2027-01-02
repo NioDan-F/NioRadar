@@ -133,13 +133,21 @@ def read_feed(spec, now, previous):
     host = urlsplit(url).hostname.removeprefix('www.')
     rows = []
     articles = {}
+    deadline = time.monotonic() + 65
+
+    def article_download(link):
+        if time.monotonic() > deadline:
+            raise TimeoutError('Per-source deadline reached')
+        time.sleep(.45)
+        return download(link)
+
     if name == 'arXiv':
         host = 'arxiv.org'
     try:
         raw = download(url)
         if name in INDEX:
             entries = []
-            for item, page in index_items(name, raw, download):
+            for item, page in index_items(name, raw, article_download):
                 entries.append(item)
                 articles[item.findtext('link')] = page
         elif name == 'arXiv':
@@ -149,10 +157,14 @@ def read_feed(spec, now, previous):
         if not entries:
             print(f'::warning::{name} ({url}) returned no readable entries')
     except Exception as err:
-        print(f'::warning::{name} ({url}) unavailable after fetch: {type(err).__name__} {getattr(err, "code", "")}', flush=True)
+        reason = plain(str(err))[:100] if isinstance(err, ValueError) else getattr(err, 'code', '')
+        print(f'::warning::{name} ({url}) unavailable after fetch: {type(err).__name__} {reason}', flush=True)
         return []
     attempts = 0
     for entry in entries:
+        if time.monotonic() > deadline:
+            print(f'::warning::{name}: time limit reached, keeping {len(rows)} usable items')
+            break
         if name in OFFICIAL and attempts >= feed_limit(name) + 3:
             break
         link = ''
@@ -193,9 +205,8 @@ def read_feed(spec, now, previous):
                 if name == 'arXiv':
                     body, lead = [lead], ''
                 elif len(body) < 2:
-                    time.sleep(.4)
                     stage = 'download'
-                    article = articles.get(link) or download(link)
+                    article = articles.get(link) or article_download(link)
                     stage = 'article body'
                     body = paragraphs(article, css)
                     if name in OFFICIAL and len(body) < 2:

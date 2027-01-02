@@ -11,7 +11,7 @@ CHANNELS = {
     'Meta AI': 'https://about.fb.com/feed/',
     'Mistral AI': 'https://mistral.ai/news/',
     'arXiv': 'https://rss.arxiv.org/rss/cs.AI',
-    'Intel': 'https://ir.intel.com/news-events/press-releases/rss',
+    'Intel': 'https://www.intc.com/news-events/press-releases/rss',
     'TSMC': 'https://pr.tsmc.com/english/latest-news',
 }
 INDEX = {'TSMC': r'/english/news/\d+/?', 'Mistral AI': r'/news/[\w-]+/?'}
