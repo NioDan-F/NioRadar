@@ -1,5 +1,6 @@
 """Direct publisher indexes and feeds. Only use dates provided by the publisher."""
 import re
+import datetime as dt
 from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree as ET
 import lxml.html
@@ -24,6 +25,49 @@ def entry(title, link, date, description=''):
     return item
 
 
+def publication_date(page):
+    # Ignore placeholders in JSON-LD, linked articles and copyright footers.
+    values = page.xpath('//meta[@property="article:published_time"]/@content')
+    values += re.findall(r'"datePublished"\s*:\s*"([^"]+)"', page.text_content())
+    values += page.xpath('//time/@datetime|//time/text()')
+    heading = ' '.join(page.xpath('//main//text()[not(ancestor::script or ancestor::style or ancestor::footer)]'))[:1200]
+    values += re.findall(r'\b(?:[A-Z][a-z]{2,8} \d{1,2}, 20\d{2}|\d{1,2} [A-Z][a-z]{2,8} 20\d{2}|20\d\d[-/]\d\d[-/]\d\d)\b', plain(heading))
+    for value in values:
+        value = plain(value).replace('/', '-')
+        try:
+            return dt.date.fromisoformat(value).isoformat() if len(value)==10 else dt.datetime.fromisoformat(value.replace('Z','+00:00')).isoformat()
+        except ValueError:
+            for fmt in ('%B %d, %Y','%b %d, %Y','%d %B %Y','%d %b %Y'):
+                try:
+                    return dt.datetime.strptime(value,fmt).date().isoformat()
+                except ValueError:
+                    pass
+    return None
+
+
+def chip_reports(raw):
+    """Independent TSMC coverage. Keep the reporting outlet as publisher."""
+    doc = lxml.html.fromstring(raw.decode('utf8','replace'))
+    seen = set()
+    for a in doc.xpath('//a[@href]'):
+        url = urljoin('https://www.tomshardware.com/', a.get('href')).split('?')[0].split('#')[0]
+        if not re.fullmatch(r'https://www.tomshardware.com/[a-z0-9/-]+',url) or url in seen:
+            continue
+        cards = a.xpath('ancestor-or-self::*[.//time[@datetime] and .//h3][1]')
+        if not cards:
+            continue
+        card = cards[0]
+        titles = card.xpath('.//h3')
+        dates = card.xpath('.//time/@datetime')
+        if len(titles)!=1 or len(dates)!=1:
+            continue
+        title = plain(titles[0].text_content())
+        if not title or not a.xpath('.//h3') and title not in plain(a.text_content()):
+            continue
+        seen.add(url)
+        yield entry(title,url,dates[0])
+
+
 def index_items(name, raw, download):
     base = CHANNELS[name]
     doc = lxml.html.fromstring(raw.decode('utf8', 'replace'))
@@ -40,16 +84,13 @@ def index_items(name, raw, download):
         try:
             raw_article = download(url)
             page = lxml.html.fromstring(raw_article.decode('utf8', 'replace'))
-            titles = page.xpath('//meta[@property="og:title"]/@content|//h1/text()|//title/text()')
-            dates = page.xpath('//meta[@property="article:published_time"]/@content|//time/@datetime')
-            dates = [d for d in dates if re.match(r'20\d{2}-', d)]
-            if not dates:
-                dates = re.findall(r'"datePublished"\s*:\s*"([^"]+)"', page.text_content())
-            if not dates:
-                dates = re.findall(r'\b(20\d\d[-/]\d\d[-/]\d\d)\b', ' '.join(page.xpath('//body//text()[not(parent::script)]')))
-            if titles and dates:
-                item = entry(plain(titles[0]), url, dates[0].replace('/', '-'))
-                yield item, raw_article
+            titles = (page.xpath('//meta[@property="og:title"]/@content') or
+                      page.xpath('//h1//text()') or page.xpath('//title/text()'))
+            date = publication_date(page)
+            if titles and date:
+                yield entry(plain(titles[0]), url, date), raw_article
+            else:
+                print(name, 'no verified publication date or title:', url)
         except (ValueError, OSError, lxml.etree.ParserError) as err:
             print(name, 'article unavailable', type(err).__name__)
 

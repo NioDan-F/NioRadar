@@ -4,14 +4,31 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
+    # Odd hours at :17 in Vietnam. Check again one hour later if missing.
     - cron: '17 */2 * * *'
+    - cron: '17 1-23/2 * * *'
 permissions:
   contents: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  cadence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: cadence.py
+          sparse-checkout-cone-mode: false
+      - id: check
+        run: python3 cadence.py
   edition:
+    needs: cadence
+    if: "!cancelled() && (github.event_name != 'schedule' || needs.cadence.outputs.due != 'false')"
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -48,6 +65,7 @@ jobs:
           path: site
   publish:
     needs: edition
+    if: "!cancelled() && needs.edition.result == 'success'"
     permissions:
       pages: write
       id-token: write

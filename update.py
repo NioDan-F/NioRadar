@@ -9,7 +9,7 @@ import re
 import time
 import urllib.request
 import urllib.error
-from channels import INDEX, arxiv_entries, index_items
+from channels import INDEX, arxiv_entries, index_items, chip_reports
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -33,6 +33,8 @@ FEEDS = [
     ('Tom’s Hardware', 'https://www.tomshardware.com/feeds.xml', 'en', ''),
     ('NVIDIA', 'https://blogs.nvidia.com/feed/', 'en', ''),
 ]
+TSMC_NEWS = 'https://www.tomshardware.com/tag/tsmc'
+FEEDS.append(('Tom’s Hardware', TSMC_NEWS, 'en', ''))
 FEEDS += EXTRA_FEEDS
 FEEDS += [(name, url, 'en', '') for name, url in OFFICIAL.items()]
 # News aggregators often only repeat the title. Count coverage, don't invent a digest.
@@ -128,6 +130,10 @@ def news_items(xml):
     return ET.fromstring(xml).findall('.//item')
 
 
+def fingerprint(*parts):
+    return hashlib.sha256(json.dumps(parts,ensure_ascii=False).encode()).hexdigest()[:24]
+
+
 def read_feed(spec, now, previous):
     name, url, language, css = spec
     host = urlsplit(url).hostname.removeprefix('www.')
@@ -145,7 +151,10 @@ def read_feed(spec, now, previous):
         host = 'arxiv.org'
     try:
         raw = download(url)
-        if name in INDEX:
+        if url == TSMC_NEWS:
+            entries = list(chip_reports(raw))
+            print('TSMC independent index:',len(entries))
+        elif name in INDEX:
             entries = []
             for item, page in index_items(name, raw, article_download):
                 entries.append(item)
@@ -176,7 +185,7 @@ def read_feed(spec, now, previous):
             date = published(entry.findtext('pubDate'))
             stage = 'filter'
             tags = tags_for(title)
-            if name in ('Intel', 'TSMC') and 'Chip' not in tags:
+            if (url == TSMC_NEWS or name in ('Intel', 'TSMC')) and 'Chip' not in tags:
                 tags.append('Chip')
             if name in ('Microsoft Research','Meta AI') and not tags:
                 tags = tags_for(intro(entry.findtext('description')))
@@ -194,13 +203,14 @@ def read_feed(spec, now, previous):
                 continue
             attempts += 1
             lead = intro(entry.findtext('description'))
-            revision = hashlib.sha256(f'3|{title}|{date}|{lead}'.encode()).hexdigest()[:20]
+            content = entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded') or entry.findtext('{http://purl.org/dc/elements/1.1/}content')
+            revision = fingerprint(title,date,lead,content or '')
             cached = previous.get(link)
-            if cached and (language == 'vi' or cached.get('english')) and cached.get('revision') == revision and len(cached.get('summary', [])) >= 3:
+            if (cached and (language == 'vi' or cached.get('english')) and cached.get('revision') == revision
+                    and now-cached.get('checked',0) < 24*3600 and len(cached.get('summary', [])) >= 3):
                 rows.append(dict(cached, tags=tags))
             else:
                 stage = 'RSS body'
-                content = entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded') or entry.findtext('{http://purl.org/dc/elements/1.1/}content')
                 body = paragraphs(content, fragment=True)
                 if name == 'arXiv':
                     body, lead = [lead], ''
@@ -211,13 +221,21 @@ def read_feed(spec, now, previous):
                     body = paragraphs(article, css)
                     if name in OFFICIAL and len(body) < 2:
                         body = paragraphs(article, '@main')
+                body_key = fingerprint(title,date,lead,*body)
+                if cached and cached.get('bodyKey')==body_key and (language=='vi' or cached.get('english')):
+                    rows.append(dict(cached, tags=tags, checked=now, revision=revision))
+                    if len(rows)>=feed_limit(name):
+                        break
+                    continue
+                changed = bool(cached and cached.get('bodyKey') and cached['bodyKey'] != body_key)
                 stage = 'summary'
                 summary = summarize(title, lead, body)
                 if not summary and name in OFFICIAL:
                     print(name, 'insufficient summary:', len(body), 'paragraphs', link.split('?')[0])
                 if summary:
                     rows.append(dict(title=title, url=link, source=name, date=date, tags=tags,
-                                     summary=summary, revision=revision, originalLang=language, vi=language == 'vi'))
+                                     summary=summary, revision=revision, originalLang=language, vi=language == 'vi',
+                                     checked=now,bodyKey=body_key,edited=now if changed else 0))
         except Exception as err:
             reason = plain(str(err)).split('?')[0][:120] if isinstance(err, ValueError) else getattr(err, 'code', '')
             print(name, 'skip:', stage, type(err).__name__, reason, link.split('?')[0][:180], flush=True)
@@ -244,6 +262,27 @@ def coverage(url):
     return signals
 
 
+def recover(item):
+    # Rebuild both sides from the same source. Never back-translate a Vietnamese copy.
+    try:
+        import lxml.html
+        raw = download(item['url'])
+        doc = lxml.html.fromstring(raw.decode('utf-8','replace'))
+        titles = doc.xpath('//meta[@property="og:title"]/@content') or doc.xpath('//h1//text()')
+        if not titles or not plain(titles[0]):
+            return None
+        title = plain(titles[0])
+        lead = next(iter(doc.xpath('//meta[@name="description"]/@content')), '')
+        css = next((f[3] for f in FEEDS if f[0]==item['source']), '')
+        body = paragraphs(raw,css) or paragraphs(raw,'@main')
+        summary = summarize(title,plain(lead),body)
+        if summary:
+            return dict(item,title=title,summary=summary,vi=False,restored=True)
+    except Exception as err:
+        print('Backfill unavailable',item['source'],type(err).__name__)
+    return None
+
+
 def localize(rows):
     foreign = [x for x in rows if not x['vi']]
     if not foreign:
@@ -262,6 +301,15 @@ def localize(rows):
                 aligned.setdefault(translated, line)
         summary = list(aligned)
         title_ok = usable_translation(item['title'], headline)
+        if not title_ok and len(summary) >= 4 and item.get('source') in ('Mistral AI','arXiv'):
+            # Use a verified translated excerpt as the lead instead of a broken headline.
+            excerpt = next((x for x in summary if len(x)<=175),None)
+            if excerpt:
+                headline = excerpt
+                item['excerptTitle'] = True
+                aligned.pop(excerpt)
+                summary = list(aligned)
+                title_ok = True
         if len(summary) < 3 or not title_ok:
             if item.get('source') in OFFICIAL:
                 print(item['source'], 'translation rejected: title', title_ok,
@@ -305,16 +353,25 @@ def build():
     if os.getenv('GITHUB_ACTIONS') == 'true':
         try:
             deployed = load_edition(download('https://niodan-f.github.io/NioRadar/news.js').decode())
-            # The checked-in snapshot may contain revised copy for the same RSS edition.
-            previous.update({k:v for k,v in deployed.items() if k not in previous or
-                             (v.get('id') and (v.get('english') or v.get('revision') != previous[k].get('revision')))})
+            # Prefer the published version and its body check timestamp.
+            previous.update(deployed)
         except Exception as err:
             print('No published cache:', type(err).__name__)
     with cf.ThreadPoolExecutor(max_workers=8) as pool:
         signals = [pool.submit(coverage, url) for url in COVERAGE]
         groups = list(pool.map(lambda f: read_feed(f, now, previous), FEEDS))
         mentions = [r for task in signals for r in task.result()]
-    items = localize([item for batch in groups for item in batch])
+    current = [item for batch in groups for item in batch]
+    feed_urls = {r['url'] for r in current}
+    pending = [x for k,x in previous.items() if k not in feed_urls
+               and x.get('originalLang')=='en' and not x.get('english') and 0<=now-x['date']<=7*DAY]
+    with cf.ThreadPoolExecutor(max_workers=4) as pool:
+        recovered = [x for x in pool.map(recover, pending[:32]) if x]
+    localized = localize(current + recovered)
+    items = [x for x in localized if not x.get('restored')]
+    restored = [x for x in localized if x.pop('restored',False)]
+    print('Backfill:',len(restored),'of',len(pending),'archived English items')
+    print('Revised articles:',sum(bool(x.get('edited')) for x in items))
     # A slow source must not make a whole week of reading history disappear.
     if len(items) < 10 or len({x['source'] for x in items}) < 2:
         raise SystemExit('Insufficient live feeds, retaining previous deployment')
@@ -324,6 +381,7 @@ def build():
             print(f'::notice::{name}: no qualifying live articles. Keeping recent history.')
         elif all(now - x['date'] > 7 * DAY for x in live if x['source'] == name):
             print(f'::notice::{name}: latest qualifying article is over 7 days old')
+    items.extend(restored)
     urls = {x['url'] for x in items}
     items.extend(x for url, x in previous.items()
                  if url not in urls and 0 <= now - x['date'] <= 7 * DAY and x.get('id'))

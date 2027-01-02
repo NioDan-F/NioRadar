@@ -165,8 +165,23 @@ def translate(lines):
     tokens = [encoder.encode('en: ' + s, out_type=str) + ['</s>'] for s, _ in masked]
     batch = model.translate_batch(tokens, beam_size=2, max_batch_size=16,
                                   max_decoding_length=210, repetition_penalty=1.04)
-    return {source: clean_vi(encoder.decode(out.hypotheses[0]), source, names)
-            for source, (_, names), out in zip(unique, masked, batch)}
+    result = {source: clean_vi(encoder.decode(out.hypotheses[0]), source, names)
+              for source, (_, names), out in zip(unique, masked, batch)}
+    failed = [i for i,s in enumerate(unique) if not usable_translation(s,result[s])][:80]
+    if failed:
+        try:
+            retry = model.translate_batch([tokens[i] for i in failed], beam_size=5, num_hypotheses=3,
+                                          max_batch_size=8, max_decoding_length=240, repetition_penalty=1.08)
+            for i,out in zip(failed,retry):
+                source = unique[i]
+                for hypothesis in out.hypotheses:
+                    candidate = clean_vi(encoder.decode(hypothesis),source,masked[i][1])
+                    if usable_translation(source,candidate):
+                        result[source] = candidate
+                        break
+        except RuntimeError as err:
+            print('Optional translation retry unavailable:',type(err).__name__)
+    return result
 
 
 # Product announcements often use a name and version followed by a short subtitle.
