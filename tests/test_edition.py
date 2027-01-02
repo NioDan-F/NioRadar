@@ -54,3 +54,11 @@ class EditionResilience(TestCase):
         self.assertEqual(update.tags_for('Ai cũng làm được'), [])
         self.assertEqual(update.tags_for('Chiplet cho FPGA và GPU'), ['Chip'])
         self.assertEqual(update.tags_for('Tạo chatbot với GPU RTX'), ['Chip','AI'])
+
+
+    def test_report_separates_archived_and_live_coverage(self):
+        fresh = story('Google DeepMind', 'Current', 3600)
+        old = dict(fresh, url='https://deepmind.google/blog/old/', date=fresh['date'] - DAY)
+        report = update.edition_report([[fresh], [fresh]], [fresh], [fresh, old], 100 * DAY)
+        self.assertIn('| Google DeepMind | 1 | 1 | 2 | 1.0 giờ |', report)
+        self.assertIn('| AMD | 0 | 0 | 0 | — |', report)

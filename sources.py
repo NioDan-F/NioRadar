@@ -66,6 +66,8 @@ EXTRA_FEEDS = [
 
 def feed_limit(name):
     """Limit new translation work on the scheduled runner."""
+    if name == 'Google DeepMind':
+        return 10
     if name in OFFICIAL:
         return 5
     return 10 if name in ('Semiconductor Engineering', 'ExtremeTech') else 17

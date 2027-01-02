@@ -120,7 +120,7 @@ def read_feed(spec, now, previous):
         return []
     attempts = 0
     for entry in entries:
-        if name in OFFICIAL and attempts >= 8:
+        if name in OFFICIAL and attempts >= feed_limit(name) + 3:
             break
         link = ''
         stage = 'metadata'
@@ -204,9 +204,9 @@ def localize(rows):
         summary = list(dict.fromkeys(translations[line] for line in item['summary'] if usable_translation(line, translations[line])))
         title_ok = usable_translation(item['title'], headline)
         if len(summary) < 3 or not title_ok:
-            if item['source'] in OFFICIAL:
+            if item.get('source') in OFFICIAL:
                 print(item['source'], 'translation rejected: title', title_ok,
-                      'sentences', len(summary), item['url'].split('?')[0])
+                      'sentences', len(summary), item.get('url', '').split('?')[0])
             continue
         item.update(title=headline, summary=summary, vi=True)
     return [r for r in rows if r['vi']]
@@ -220,6 +220,22 @@ def load_edition(raw):
             and all(isinstance(line, str) and line.strip() for line in x['summary'])
             and x.get('tags') and x.get('title') and isinstance(x.get('date'), int)
             and any(name == x.get('source') and valid_link(x['url'], host) for name, host in hosts)}
+
+
+def edition_report(groups, live, final, now):
+    """Report each publisher once, even when several feeds carry the same URL."""
+    lines = ['## NioRadar', '',
+             '| Nguồn | Có tóm tắt | Đạt yêu cầu tiếng Việt | Trong bản tin | Tuổi bài mới nhất |',
+             '| --- | ---: | ---: | ---: | ---: |']
+    candidates = [row for group in groups for row in group]
+    for name in sorted({spec[0] for spec in FEEDS}):
+        sets = [{row['url'] for row in rows if row['source'] == name}
+                for rows in (candidates, live, final)]
+        newest = max((row['date'] for row in final if row['source'] == name), default=None)
+        age = f'{(now - newest) / 3600:.1f} giờ' if newest is not None else '—'
+        lines.append(f'| {name} | {len(sets[0])} | {len(sets[1])} | {len(sets[2])} | {age} |')
+    lines.extend(['', 'Cột cuối tính từ giờ đăng bài. Bản tin có thể giữ bài cũ trong 7 ngày khi nguồn gián đoạn.', ''])
+    return '\n'.join(lines)
 
 
 def build():
@@ -241,6 +257,7 @@ def build():
     # A slow source must not make a whole week of reading history disappear.
     if len(items) < 10 or len({x['source'] for x in items}) < 2:
         raise SystemExit('Insufficient live feeds, retaining previous deployment')
+    live = items.copy()
     urls = {x['url'] for x in items}
     items.extend(x for url, x in previous.items()
                  if url not in urls and 0 <= now - x['date'] <= 7 * DAY and x.get('id'))
@@ -262,6 +279,12 @@ def build():
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text('const news=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
     temp.replace(OUTPUT)
+    if os.getenv('GITHUB_STEP_SUMMARY'):
+        try:
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf8') as report:
+                report.write(edition_report(groups, live, unique, now))
+        except OSError as err:
+            print('Summary unavailable:', type(err).__name__)
     print('Published:', len(unique), 'Translated:', sum(x['originalLang'] == 'en' for x in unique))
 
 
