@@ -27,3 +27,12 @@ class PublisherTests(unittest.TestCase):
     def test_compressed_response_limit(self):
         with self.assertRaises(ValueError):
             decode_payload(gzip.compress(b'x' * 5_000_001))
+
+    def test_newsroom(self):
+        from sources import newsroom
+        from update import published
+        raw = b'<a href="/news/claude"><time>Jan 1, 2027</time><span>Introducing Claude</span></a>'
+        items = list(newsroom(raw + raw + b'<a href="/news/bad">No date</a>'))
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].findtext('link'), 'https://www.anthropic.com/news/claude')
+        self.assertEqual(published(items[0].findtext('pubDate')), 1798761600)

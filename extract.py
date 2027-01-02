@@ -44,7 +44,9 @@ def paragraphs(raw, css='', fragment=False):
         body = lxml.html.fragment_fromstring(raw, create_parent='div')
     else:
         doc = lxml.html.fromstring(raw)
-        if css:
+        if css == '@main':
+            matches = doc.xpath('//main|//*[@role="main"]')
+        elif css:
             matches = doc.find_class(css)
         else:
             matches = (doc.xpath('//*[@id="article-body" or @id="desktop-in-article"]') or doc.find_class('entry-content')

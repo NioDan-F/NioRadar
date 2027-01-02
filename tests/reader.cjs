@@ -3,7 +3,7 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 
-async function test(browser, url) {
+async function test(browser, url, server) {
   const context = await browser.newContext({viewport:{width:390,height:820},timezoneId:'America/Los_Angeles'});
   const p = await context.newPage();
   p.setDefaultTimeout(8000);
@@ -142,6 +142,12 @@ async function test(browser, url) {
   await p.waitForFunction(()=>!document.querySelector('#refresh').disabled);
   console.log('Refresh',await label('#toast'));
   await p.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
+  // Chrome may still let a service worker reach loopback in offline emulation.
+  if (server) {
+    const stopped = require('node:events').once(server,'exit');
+    server.kill();
+    await stopped;
+  }
   await context.setOffline(true);
   await p.reload();
   await view('#editionStatus');
@@ -171,6 +177,16 @@ async function test(browser, url) {
 
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHANNEL || undefined,headless:true});
-  try {await test(browser,process.argv[2]||'http://127.0.0.1:4349/');}
-  finally {await browser.close();}
+  const url = process.argv[2] || 'http://127.0.0.1:4349/';
+  const server = process.argv[2] ? null : require('node:child_process').spawn('python',
+    ['-m','http.server','4349','--bind','127.0.0.1','--directory','site'],{stdio:'ignore'});
+  try {
+    if (server) {
+      for (let i=0; i<50; i++) {
+        if (await fetch(url).then(r=>r.ok).catch(()=>false)) break;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+    }
+    await test(browser,url,server);
+  } finally {server?.kill(); await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

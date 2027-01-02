@@ -29,9 +29,6 @@ jobs:
         if: github.event_name != 'schedule'
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          python -m http.server 4349 --bind 127.0.0.1 --directory site &
-          server=$!
-          trap 'kill "$server"' EXIT
           CHANNEL=chrome node tests/reader.cjs
       - uses: actions/cache@v5
         with:

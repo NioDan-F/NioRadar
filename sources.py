@@ -2,6 +2,48 @@
 
 import gzip
 import io
+import re
+import datetime as dt
+import xml.etree.ElementTree as ET
+import lxml.html
+
+OFFICIAL = {
+    'OpenAI': 'https://openai.com/news/rss.xml',
+    'Google DeepMind': 'https://deepmind.google/blog/rss.xml',
+    'AMD': 'https://ir.amd.com/news-events/press-releases/rss',
+    'Anthropic': 'https://www.anthropic.com/news',
+}
+
+
+def newsroom(raw):
+    """Convert dated articles from Anthropic's news index into RSS-like entries."""
+    doc = lxml.html.fromstring(raw.decode('utf-8', errors='replace'))
+    seen = set()
+    for a in doc.xpath('//a[starts-with(@href,"/news/")]'):
+        path = a.get('href')
+        if path in seen or not re.fullmatch(r'/news/[A-Za-z0-9-]+/?', path):
+            continue
+        parts = [' '.join(t.split()) for t in a.itertext() if t.strip()]
+        stamp = a.xpath('.//time/@datetime')
+        try:
+            if stamp:
+                date = dt.date.fromisoformat(stamp[0][:10])
+            else:
+                value = next(t for t in parts if re.fullmatch(r'[A-Z][a-z]{2} \d{1,2}, \d{4}', t))
+                date = dt.datetime.strptime(value, '%b %d, %Y').date()
+        except (ValueError, StopIteration):
+            continue
+        titles = a.xpath('.//h2|.//h3|.//h4')
+        title = titles[0].text_content().strip() if titles else max(parts, key=len, default='')
+        if len(title) < 12:
+            continue
+        item = ET.Element('item')
+        ET.SubElement(item, 'title').text = title
+        ET.SubElement(item, 'link').text = 'https://www.anthropic.com' + path
+        ET.SubElement(item, 'pubDate').text = date.strftime('%d %b %Y 00:00:00 +0000')
+        seen.add(path)
+        yield item
+
 
 
 # Same tuple shape as update.FEEDS: outlet, URL, language, article body class.
@@ -17,6 +59,8 @@ EXTRA_FEEDS = [
 
 def feed_limit(name):
     """Limit new translation work on the scheduled runner."""
+    if name in OFFICIAL:
+        return 5
     return 10 if name in ('Semiconductor Engineering', 'ExtremeTech') else 17
 
 

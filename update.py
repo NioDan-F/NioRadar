@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from translate import translate, usable_translation
 from extract import plain, paragraphs, summarize
 from ranking import rank
-from sources import EXTRA_FEEDS, feed_limit, decode_payload
+from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
 
 OUTPUT = Path(__file__).parent / 'site/news.js'
 DAY = 86400
@@ -32,6 +32,7 @@ FEEDS = [
     ('NVIDIA', 'https://blogs.nvidia.com/feed/', 'en', ''),
 ]
 FEEDS += EXTRA_FEEDS
+FEEDS += [(name, url, 'en', '') for name, url in OFFICIAL.items()]
 # News aggregators often only repeat the title. Count coverage, don't invent a digest.
 COVERAGE = [
     'https://news.google.com/rss/search?q=%22tr%C3%AD+tu%E1%BB%87+nh%C3%A2n+t%E1%BA%A1o%22+OR+OpenAI+when:5d&hl=vi&gl=VN&ceid=VN:vi',
@@ -101,16 +102,22 @@ def read_feed(spec, now, previous):
     host = urlsplit(url).hostname.removeprefix('www.')
     rows = []
     try:
-        entries = news_items(download(url))
+        raw = download(url)
+        entries = list(newsroom(raw)) if name == 'Anthropic' else news_items(raw)
     except Exception as err:
         print(name, type(err).__name__, flush=True)
         return []
+    attempts = 0
     for entry in entries:
+        if name in OFFICIAL and attempts >= 8:
+            break
         try:
             title = plain(entry.findtext('title'))
             link = plain(entry.findtext('link'))
             date = published(entry.findtext('pubDate'))
             tags = tags_for(title)
+            if name in OFFICIAL and name != 'AMD' and 'AI' not in tags:
+                tags.append('AI')
             if not tags and name in ('TechCrunch', 'NVIDIA', 'Semiconductor Engineering'):
                 tags = tags_for(intro(entry.findtext('description')))
                 if name == 'Semiconductor Engineering' and not tags:
@@ -119,6 +126,7 @@ def read_feed(spec, now, previous):
                 continue
             if not title or re.search(r'\b(deals?|save \$|saving \$|discount|giveaway)\b', title, re.I):
                 continue
+            attempts += 1
             lead = intro(entry.findtext('description'))
             revision = hashlib.sha256(f'3|{title}|{date}|{lead}'.encode()).hexdigest()[:20]
             cached = previous.get(link)
@@ -129,7 +137,10 @@ def read_feed(spec, now, previous):
                 body = paragraphs(content, fragment=True)
                 if len(body) < 2:
                     time.sleep(.4)
-                    body = paragraphs(download(link), css)
+                    article = download(link)
+                    body = paragraphs(article, css)
+                    if name in OFFICIAL and len(body) < 2:
+                        body = paragraphs(article, '@main')
                 summary = summarize(title, lead, body)
                 if summary:
                     rows.append(dict(title=title, url=link, source=name, date=date, tags=tags,
@@ -215,6 +226,12 @@ def build():
     if len(unique) < 10 or not all(any(t in x['tags'] for x in unique) for t in ('AI', 'Chip')):
         raise SystemExit('Insufficient complete stories, retaining previous deployment')
     unique = unique[:400]
+    newest = max(x['date'] for x in unique)
+    if now - newest > DAY:
+        print('::warning::No article published in the last 24 hours')
+    print('Latest article age (hours):', round((now - newest) / 3600, 1))
+    for name in OFFICIAL:
+        print(name, 'in edition:', sum(x['source'] == name for x in unique))
     data = dict(updated=now, items=rank(unique, mentions, now))
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text('const news=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
