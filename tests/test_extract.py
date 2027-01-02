@@ -51,3 +51,13 @@ class ExtractionTests(unittest.TestCase):
         text = 'The manufacturer launched three processors for laptop computers in December.'
         html = f'<p>{text}</p><h1>Processors</h1><section><p>{text}</p></section><footer><p>{text} Footer</p></footer><aside><p>{text} Sidebar</p></aside>'
         self.assertEqual(public_story_text(lxml.html.fromstring(html)),[text])
+
+    def test_headline_match_does_not_select_unrelated_sections(self):
+        from extract import matching_prose
+        import lxml.html
+        a = 'Chip designers announced a new graphics processor in December.'
+        b = 'The graphics processor will initially ship in small quantities.'
+        html = f'<div><p>{a}</p><p>{b}</p></div><aside><p>{a}</p><p>{b}</p></aside>'
+        doc = lxml.html.fromstring(html)
+        self.assertEqual(matching_prose(doc,'Graphics processor production'),[a,b])
+        self.assertEqual(matching_prose(doc,'Independent software developers'),[])

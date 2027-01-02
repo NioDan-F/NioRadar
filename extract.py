@@ -176,3 +176,30 @@ def public_story_text(doc):
         if line not in out:
             out.append(line)
     return out[:40]
+
+
+def matching_prose(doc, title):
+    """Find a cluster of visible paragraphs that independently mention the headline."""
+    keys = {w for w in terms(title) if len(w)>3 and w not in {'with','from','what','than','into','this','hardware'}}
+    clusters = {}
+    for p in doc.xpath('//p'):
+        if p.xpath('ancestor::nav|ancestor::aside|ancestor::footer|ancestor::header|ancestor::form|'
+                   'ancestor::figure|ancestor::dialog|ancestor::table|ancestor::noscript|'
+                   'ancestor-or-self::*[@hidden or @aria-hidden="true"]'):
+            continue
+        parent = p.getparent()
+        if parent is None:
+            continue
+        if any(re.search(r'sidebar|caption|popup|newsletter|paywall|promoted|related|recommend|comment|share-|author-bio|cookie|sponsor',
+                         (a.get('class','')+' '+a.get('id','')),re.I) for a in [p,parent]):
+            continue
+        text = plain(p.text_content())
+        if len(text)<46 or JUNK.search(text) or re.search(r'email address|by submitting|affiliate commission|privacy policy',text,re.I):
+            continue
+        clusters.setdefault(parent,[]).append(text)
+    result = []
+    for lines in clusters.values():
+        joined = terms(' '.join(lines))
+        if len(keys & joined)>=2 and len(lines)>=2:
+            result.extend(lines)
+    return list(dict.fromkeys(result))[:45]

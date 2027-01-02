@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from translate import translate, usable_translation, translate_headline
-from extract import plain, paragraphs, summarize, sentences, terms, _repeat, public_story_text
+from extract import plain, paragraphs, summarize, sentences, terms, _repeat, public_story_text, matching_prose
 from ranking import rank
 from discover import collect, week
 from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
@@ -279,18 +279,21 @@ def recover(item):
         candidates = [paragraphs(raw,css), paragraphs(raw,'@story'), paragraphs(raw,'@main')]
         if item['source']=='Tom’s Hardware':
             candidates.extend([paragraphs(raw,'text-copy'), paragraphs(raw,'bodyCopy'), paragraphs(raw,'article-body')])
+            fallback = matching_prose(doc, title)
+            print('Archive paragraph match:',len(fallback),item['source'],item['id'])
+            candidates.append(fallback)
             visible = public_story_text(doc)
             if len(visible)>=3 and terms(title) & terms(' '.join(visible[:3])):
                 candidates.append(visible)
-        body = max(candidates, key=len)
+        body = max(candidates, key=lambda paras:sum(len(list(sentences(p))) for p in paras))
         summary = summarize(title,plain(lead),body)
         if not summary:
             print('Backfill insufficient text:',item['source'],len(body),'paragraphs',len(doc.xpath('//p')),'p tags',len(doc.xpath('//h1')),'headings',item['url'].split('?')[0])
         else:
             # Keep a few alternatives in case the translator drops a unit or model name.
-            for paragraph in body[:25]:
+            for paragraph in [lead,*body[:40]]:
                 for line in sentences(paragraph):
-                    if len(summary)<14 and not any(_repeat(terms(line), terms(other)) for other in [title,*summary]):
+                    if len(summary)<14 and line not in summary and not _repeat(terms(line),terms(title)) and not any(_repeat(terms(line),terms(other)) for other in summary):
                         summary.append(line)
         if summary:
             return dict(item,title=title,summary=summary,vi=False,restored=True)
@@ -318,6 +321,8 @@ def localize(rows):
                 if len(aligned)==4:
                     break
         summary = list(aligned)
+        if item.get('restored'):
+            print('Archive verified:',item.get('id','unknown'),len(summary),'of',len(item['summary']))
         title_ok = usable_translation(item['title'], headline)
         if not title_ok and len(summary) >= 4 and (item.get('restored') or item.get('source') in ('Mistral AI','arXiv')):
             # Use a verified translated excerpt as the lead instead of a broken headline.
