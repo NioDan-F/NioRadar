@@ -25,11 +25,6 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
       - run: node tests/cache.cjs
-      - name: Test reader on Chromium with the committed edition
-        if: github.event_name != 'schedule'
-        run: |
-          npm install --no-save --ignore-scripts playwright@1.56.1
-          CHANNEL=chrome node tests/reader.cjs
       - uses: actions/cache@v5
         with:
           path: ~/.cache/nioradar/envit5
@@ -41,6 +36,10 @@ jobs:
         run: |
           python tests/validate_site.py
           for file in site/*.js; do node --check "$file"; done
+      - name: Test reader on Chromium with the generated edition
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          CHANNEL=chrome node tests/reader.cjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

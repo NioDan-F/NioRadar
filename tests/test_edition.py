@@ -62,3 +62,16 @@ class EditionResilience(TestCase):
         report = update.edition_report([[fresh], [fresh]], [fresh], [fresh, old], 100 * DAY)
         self.assertIn('| Google DeepMind | 1 | 1 | 2 | 1.0 giờ |', report)
         self.assertIn('| AMD | 0 | 0 | 0 | — |', report)
+
+    def test_timeout_then_success(self):
+        with patch.object(update, 'fetch_once', side_effect=[TimeoutError, b'ok']), patch.object(update.time, 'sleep') as sleep:
+            self.assertEqual(update.download('https://example.org/'), b'ok')
+            sleep.assert_called_once_with(1)
+
+    def test_aligned_english_sentences(self):
+        item = story('Google DeepMind', 'Title', lang='en')
+        item.update(vi=False, summary=['a','b','c','d'])
+        with patch.object(update, 'translate', return_value={'Title':'Tiêu đề','a':'Một','b':'','c':'Hai','d':'Ba'}), patch.object(update, 'usable_translation', side_effect=lambda a,b: bool(b)):
+            result = update.localize([item])[0]
+        self.assertEqual(result['english']['summary'], ['a','c','d'])
+        self.assertEqual(result['summary'], ['Một','Hai','Ba'])

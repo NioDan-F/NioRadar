@@ -272,7 +272,7 @@ function openReader(item, queue = results, fromHistory = false) {
   $('attribution').textContent = !available ? '' : translated
     ? 'Bản tóm tắt tiếng Việt từ nguồn tiếng Anh. Bản dịch tự động có thể sai, bạn có thể đối chiếu với bài gốc.'
     : 'Các ý chính được trích tự động từ ' + publisher(item.source) + '.';
-  const canTranslate = translated && ['OpenAI', 'Anthropic', 'Google DeepMind', 'AMD', 'NVIDIA', 'TechCrunch', 'Tom’s Hardware', 'Semiconductor Engineering'].includes(item.source);
+  const canTranslate = translated && ['Hugging Face','Microsoft Research','Intel','Meta AI','TSMC','Mistral AI','arXiv','OpenAI', 'Anthropic', 'Google DeepMind', 'AMD', 'NVIDIA', 'TechCrunch', 'Tom’s Hardware', 'Semiconductor Engineering'].includes(item.source);
   $('translatedArticle').hidden = !canTranslate;
   if (canTranslate) {
     const translation = new URL('https://translate.google.com/translate');

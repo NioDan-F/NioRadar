@@ -7,7 +7,10 @@ import datetime as dt
 import xml.etree.ElementTree as ET
 import lxml.html
 
+from channels import CHANNELS
+
 OFFICIAL = {
+    **CHANNELS,
     'OpenAI': 'https://openai.com/news/rss.xml',
     'Google DeepMind': 'https://deepmind.google/blog/rss.xml',
     'AMD': 'https://ir.amd.com/news-events/press-releases/rss',

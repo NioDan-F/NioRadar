@@ -355,6 +355,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 // Backup is local and additive. Avoid importing arbitrary HTML, URLs or executable content.
 const publishers = new Map([
+  ['Hugging Face','huggingface.co'], ['Microsoft Research','microsoft.com'], ['Intel','newsroom.intel.com'],
+  ['Meta AI','about.fb.com'], ['TSMC','pr.tsmc.com'], ['Mistral AI','mistral.ai'], ['arXiv','arxiv.org'],
   ['Anthropic','anthropic.com'], ['OpenAI','openai.com'],
   ['Google DeepMind','deepmind.google'], ['AMD','ir.amd.com'],
   ['VnExpress','vnexpress.net'], ['GenK','genk.vn'], ['VOV','vov.vn'], ['Znews','znews.vn'],

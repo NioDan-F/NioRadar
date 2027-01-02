@@ -8,6 +8,8 @@ import os
 import re
 import time
 import urllib.request
+import urllib.error
+from channels import INDEX, arxiv_entries, index_items
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -69,6 +71,24 @@ class SameSiteRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def download(url):
+    for attempt in range(3):
+        try:
+            return fetch_once(url)
+        except urllib.error.HTTPError as err:
+            if err.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
+                raise
+            pause = err.headers.get('Retry-After', '') if err.headers else ''
+            if pause and (not pause.isdigit() or int(pause) > 15):
+                raise
+            delay = int(pause or 0)
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == 2:
+                raise
+            delay = 0
+        time.sleep(max(2 ** attempt, delay))
+
+
+def fetch_once(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; NioRadar/3.0)'})
     with urllib.request.build_opener(SameSiteRedirect).open(req, timeout=10) as response:
         return decode_payload(response.read(5_000_000))
@@ -112,11 +132,24 @@ def read_feed(spec, now, previous):
     name, url, language, css = spec
     host = urlsplit(url).hostname.removeprefix('www.')
     rows = []
+    articles = {}
+    if name == 'arXiv':
+        host = 'arxiv.org'
     try:
         raw = download(url)
-        entries = list(newsroom(raw)) if name == 'Anthropic' else news_items(raw)
+        if name in INDEX:
+            entries = []
+            for item, page in index_items(name, raw, download):
+                entries.append(item)
+                articles[item.findtext('link')] = page
+        elif name == 'arXiv':
+            entries = list(arxiv_entries(raw))
+        else:
+            entries = list(newsroom(raw)) if name == 'Anthropic' else news_items(raw)
+        if not entries:
+            print(f'::warning::{name} ({url}) returned no readable entries')
     except Exception as err:
-        print(name, type(err).__name__, flush=True)
+        print(f'::warning::{name} ({url}) unavailable after fetch: {type(err).__name__} {getattr(err, "code", "")}', flush=True)
         return []
     attempts = 0
     for entry in entries:
@@ -131,7 +164,11 @@ def read_feed(spec, now, previous):
             date = published(entry.findtext('pubDate'))
             stage = 'filter'
             tags = tags_for(title)
-            if name in OFFICIAL and name != 'AMD' and 'AI' not in tags:
+            if name in ('Intel', 'TSMC') and 'Chip' not in tags:
+                tags.append('Chip')
+            if name == 'Microsoft Research' and not tags:
+                tags = tags_for(intro(entry.findtext('description')))
+            if name in OFFICIAL and name not in ('AMD','Intel','TSMC','Microsoft Research') and 'AI' not in tags:
                 tags.append('AI')
             if not tags and name in ('TechCrunch', 'NVIDIA', 'Semiconductor Engineering'):
                 tags = tags_for(intro(entry.findtext('description')))
@@ -145,16 +182,18 @@ def read_feed(spec, now, previous):
             lead = intro(entry.findtext('description'))
             revision = hashlib.sha256(f'3|{title}|{date}|{lead}'.encode()).hexdigest()[:20]
             cached = previous.get(link)
-            if cached and cached.get('revision') == revision and len(cached.get('summary', [])) >= 3:
+            if cached and (language == 'vi' or cached.get('english')) and cached.get('revision') == revision and len(cached.get('summary', [])) >= 3:
                 rows.append(dict(cached, tags=tags))
             else:
                 stage = 'RSS body'
                 content = entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded') or entry.findtext('{http://purl.org/dc/elements/1.1/}content')
                 body = paragraphs(content, fragment=True)
-                if len(body) < 2:
+                if name == 'arXiv':
+                    body, lead = [lead], ''
+                elif len(body) < 2:
                     time.sleep(.4)
                     stage = 'download'
-                    article = download(link)
+                    article = articles.get(link) or download(link)
                     stage = 'article body'
                     body = paragraphs(article, css)
                     if name in OFFICIAL and len(body) < 2:
@@ -171,6 +210,8 @@ def read_feed(spec, now, previous):
             print(name, 'skip:', stage, type(err).__name__, reason, link.split('?')[0][:180], flush=True)
         if len(rows) >= feed_limit(name):
             break
+    if entries and not rows:
+        print(name, 'no eligible articles from', len(entries), 'entries')
     print(name, len(rows), flush=True)
     return rows
 
@@ -201,13 +242,19 @@ def localize(rows):
         return [x for x in rows if x['vi']]
     for item in foreign:
         headline = translate_headline(item["title"], translations[item["title"]])
-        summary = list(dict.fromkeys(translations[line] for line in item['summary'] if usable_translation(line, translations[line])))
+        aligned = {}
+        for line in item['summary']:
+            translated = translations.get(line, '')
+            if usable_translation(line, translated):
+                aligned.setdefault(translated, line)
+        summary = list(aligned)
         title_ok = usable_translation(item['title'], headline)
         if len(summary) < 3 or not title_ok:
             if item.get('source') in OFFICIAL:
                 print(item['source'], 'translation rejected: title', title_ok,
                       'sentences', len(summary), item.get('url', '').split('?')[0])
             continue
+        item['english'] = dict(title=item['title'], summary=list(aligned.values()))
         item.update(title=headline, summary=summary, vi=True)
     return [r for r in rows if r['vi']]
 
@@ -215,6 +262,7 @@ def localize(rows):
 def load_edition(raw):
     doc = json.loads(raw.removeprefix('const news='))
     hosts = {(name, urlsplit(url).hostname.removeprefix('www.')) for name, url, _, _ in FEEDS}
+    hosts.add(('arXiv', 'arxiv.org'))
     return {x['url']: x for x in doc['items']
             if x.get('vi') is True and len(x.get('summary', [])) >= 3
             and all(isinstance(line, str) and line.strip() for line in x['summary'])
@@ -246,7 +294,7 @@ def build():
             deployed = load_edition(download('https://niodan-f.github.io/NioRadar/news.js').decode())
             # The checked-in snapshot may contain revised copy for the same RSS edition.
             previous.update({k:v for k,v in deployed.items() if k not in previous or
-                             (v.get('id') and v.get('revision') != previous[k].get('revision'))})
+                             (v.get('id') and (v.get('english') or v.get('revision') != previous[k].get('revision')))})
         except Exception as err:
             print('No published cache:', type(err).__name__)
     with cf.ThreadPoolExecutor(max_workers=8) as pool:
@@ -258,6 +306,11 @@ def build():
     if len(items) < 10 or len({x['source'] for x in items}) < 2:
         raise SystemExit('Insufficient live feeds, retaining previous deployment')
     live = items.copy()
+    for name in sorted({spec[0] for spec in FEEDS}):
+        if not any(x['source'] == name for x in live):
+            print(f'::notice::{name}: no qualifying live articles. Keeping recent history.')
+        elif all(now - x['date'] > 7 * DAY for x in live if x['source'] == name):
+            print(f'::notice::{name}: latest qualifying article is over 7 days old')
     urls = {x['url'] for x in items}
     items.extend(x for url, x in previous.items()
                  if url not in urls and 0 <= now - x['date'] <= 7 * DAY and x.get('id'))

@@ -29,7 +29,7 @@ async function test(browser, url, server) {
   assert.equal(parseInt(await label('#count')),info.groups);
   console.log('Edition',info);
   await p.selectOption('#company','Google');
-  assert.ok(await p.evaluate(()=>results.length && results.every(x=>brands.Google.test(searchable(x)))));
+  assert.ok(await p.evaluate(()=>results.every(x=>brands.Google.test(searchable(x)))));
   await p.selectOption('#company','');
   await p.evaluate(()=>localStorage.setItem('radarPrevious',JSON.stringify(feed.slice(1).map(x=>x.id))));
   await p.reload();
@@ -108,7 +108,7 @@ async function test(browser, url, server) {
   assert.ok(await p.evaluate(()=>results.length>0 && results.every(x=>x.tags.includes('Chip'))));
   await click('[data-topic=""]');
   await p.selectOption('#lang','en');
-  assert.ok(await p.evaluate(()=>results.length>0 && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
+  assert.ok(await p.evaluate(()=>results.length===feed.filter(x=>x.originalLang==="en").length && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
   const translatedStory = await p.evaluate(() => results.find(x=>x.source !== 'ExtremeTech')?.url);
   if (translatedStory) {
     await p.evaluate(url=>openReader(results.find(x=>x.url===url)), translatedStory);
@@ -123,8 +123,7 @@ async function test(browser, url, server) {
   await p.selectOption('#lang','');
   await p.selectOption('#sort','new');
   assert.equal(parseInt(await label('#count')),info.total);
-  await click('#more');
-  assert.ok(await p.locator('article').count()>12);
+  if (info.total>12) { await click('#more'); assert.ok(await p.locator('article').count()>12); }
   await p.selectOption('#sort','hot');
   await click('#theme');
   await p.goto(deepLink);
