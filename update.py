@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from translate import translate, usable_translation, translate_headline
-from extract import plain, paragraphs, summarize
+from extract import plain, paragraphs, summarize, sentences, terms, _repeat
 from ranking import rank
 from discover import collect, week
 from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
@@ -276,10 +276,17 @@ def recover(item):
         title = plain(titles[0])
         lead = next(iter(doc.xpath('//meta[@name="description"]/@content')), '')
         css = next((f[3] for f in FEEDS if f[0]==item['source']), '')
-        body = paragraphs(raw,css) or paragraphs(raw,'@main')
+        candidates = [paragraphs(raw,css), paragraphs(raw,'@story'), paragraphs(raw,'@main')]
+        body = max(candidates, key=len)
         summary = summarize(title,plain(lead),body)
         if not summary:
-            print('Backfill missing body:',item['source'],item['url'].split('?')[0])
+            print('Backfill insufficient text:',item['source'],len(body),'paragraphs',len(raw),'bytes',item['url'].split('?')[0])
+        else:
+            # Keep a few alternatives in case the translator drops a unit or model name.
+            for paragraph in body[:25]:
+                for line in sentences(paragraph):
+                    if len(summary)<9 and not any(_repeat(terms(line), terms(other)) for other in [title,*summary]):
+                        summary.append(line)
         if summary:
             return dict(item,title=title,summary=summary,vi=False,restored=True)
     except Exception as err:
@@ -303,9 +310,11 @@ def localize(rows):
             translated = translations.get(line, '')
             if usable_translation(line, translated):
                 aligned.setdefault(translated, line)
+                if len(aligned)==4:
+                    break
         summary = list(aligned)
         title_ok = usable_translation(item['title'], headline)
-        if not title_ok and len(summary) >= 4 and item.get('source') in ('Mistral AI','arXiv'):
+        if not title_ok and len(summary) >= 4 and (item.get('restored') or item.get('source') in ('Mistral AI','arXiv')):
             # Use a verified translated excerpt as the lead instead of a broken headline.
             excerpt = next((x for x in summary if len(x)<=175),None)
             if excerpt:

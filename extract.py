@@ -44,7 +44,9 @@ def paragraphs(raw, css='', fragment=False):
         body = lxml.html.fragment_fromstring(raw, create_parent='div')
     else:
         doc = lxml.html.fromstring(raw)
-        if css == '@main':
+        if css == '@story':
+            matches = doc.xpath('//*[@itemprop="articleBody" or @id="article-body" or @id="articleBody"]') or doc.xpath('//article')
+        elif css == '@main':
             matches = doc.xpath('//main|//*[@role="main"]')
         elif css:
             matches = doc.find_class(css)
@@ -59,6 +61,8 @@ def paragraphs(raw, css='', fragment=False):
                          './/*[@hidden or @aria-hidden="true"]'):
         el.drop_tree()
     for el in body.xpath('.//*[@class or @id]'):
+        if css == '@story' and el.tag in ('span','strong','a','em') and el.xpath('ancestor::p'):
+            continue
         if NOISE.search(el.get('class', '') + ' ' + el.get('id', '')):
             el.drop_tree()
     result = []

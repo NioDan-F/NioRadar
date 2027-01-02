@@ -75,3 +75,11 @@ class EditionResilience(TestCase):
             result = update.localize([item])[0]
         self.assertEqual(result['english']['summary'], ['a','c','d'])
         self.assertEqual(result['summary'], ['Một','Hai','Ba'])
+
+    def test_recover_limits_translation_to_four_verified_pairs(self):
+        item = story('Tom’s Hardware','Chip', lang='en')
+        item.update(vi=False,restored=True,summary=['bad','first','second','third','fourth','fifth'])
+        with patch.object(update, 'translate', side_effect=lambda lines:{s:s for s in lines}), patch.object(update, 'usable_translation', side_effect=lambda a,b:a!='bad'):
+            restored = update.localize([item])[0]
+        self.assertEqual(restored['english']['summary'], ['first','second','third','fourth'])
+        self.assertEqual(restored['english']['summary'],restored['summary'])
