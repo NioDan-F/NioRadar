@@ -12,7 +12,7 @@ const wasRead = new Set(stringList('radarRead', 1000));
 let watched = stringList('radarWords', 20);
 let onlyToday = false, onlyUnread = false, following = false;
 let sinceVisit = false;
-const previousIds = new Set(stringList('radarPrevious', 400));
+const previousIds = visitBaseline(stringList('radarPrevious', 400));
 const newArrival = item => previousIds.size > 0 && !previousIds.has(item.id);
 function recordVisit() {
   if (feed.length && updated >= Number(read('radarLastEdition') || 0)) {
@@ -23,6 +23,9 @@ function recordVisit() {
 }
 recordVisit();
 const brands = {
+  Meta: /\b(meta|llama)\b/,
+  Mistral: /\bmistral\b/,
+  'Hugging Face': /\bhugging face\b/,
   OpenAI: /\b(openai|chatgpt|codex|gpt)\b/,
   Anthropic: /\b(anthropic|claude)\b/,
   Google: /\b(google|deepmind|gemini|alphabet)\b/,
@@ -56,7 +59,7 @@ function matchesWatch(item) {
 }
 function quickMatch(item) {
   const company = $('company').value;
-  return (!company || brands[company].test(searchable(item)))
+  return matchInsight(item) && (!company || brands[company].test(searchable(item)))
     && (!sinceVisit || newArrival(item))
     && (!onlyToday || localDay(item.date) === currentDay())
     && (!onlyUnread || !wasRead.has(item.id || item.url))
@@ -69,6 +72,8 @@ function paintQuickFilters() {
   $('sinceVisit').textContent = 'Từ lần trước · ' + arrivals;
   $('sinceVisit').setAttribute('aria-pressed', sinceVisit);
   $('company').classList.toggle('changed', !!$('company').value);
+  $('forYou').hidden = inSaved;
+  $('forYou').setAttribute('aria-pressed', $('sort').value==='personal');
   $('today').setAttribute('aria-pressed', onlyToday);
   $('unread').setAttribute('aria-pressed', onlyUnread);
   $('following').setAttribute('aria-pressed', following);
@@ -76,6 +81,10 @@ function paintQuickFilters() {
   $('editWords').hidden = !watched.length;
 }
 
+$('forYou').onclick = () => {
+  $('sort').value = $('sort').value==='personal' ? 'hot' : 'personal';
+  jump();
+};
 $('today').onclick = () => { onlyToday = !onlyToday; jump(); };
 $('unread').onclick = () => { onlyUnread = !onlyUnread; jump(); };
 $('following').onclick = () => {
@@ -210,6 +219,7 @@ function dailyHighlights(rows) {
   return selected;
 }
 $('openBrief').onclick = () => {
+  $('briefAudio').textContent = '';
   $('briefDate').textContent = 'Kiểm tra nguồn lúc ' + formatTime(updated) + ' · Theo độ mới và số nguồn đưa tin';
   $('briefList').replaceChildren(...highlights.map((item,i) => {
     const box = node('section');
@@ -240,18 +250,21 @@ function prepareStory(item, items, fromHistory) {
   $('later').disabled = current < 0 || current >= queue.length - 1;
   $('readerStatus').hidden = true;
   $('toast').hidden = true;
-  const others = relatedTo(item);
+  const others = relatedTo(item).sort((a,b)=>a.date-b.date);
   $('related').hidden = !others.length;
-  $('otherReports').replaceChildren(...others.map(x => {
+  const timeline = [item,...others].sort((a,b)=>a.date-b.date);
+  $('otherReports').replaceChildren(...timeline.map(x => {
+    if (x===item) return node('div','currentEvent',formatTime(x.date)+' · Đang đọc · '+x.source);
     const b = node('button');
-    b.append(avatar(x.source), node('span','',publisher(x.source) + ' · ' + x.title), icon('arrow'));
-    b.onclick = () => openReader(x, [item,...others]);
+    b.append(avatar(x.source), node('span','',formatTime(x.date)+' · '+publisher(x.source) + ' · ' + x.title), icon('arrow'));
+    b.onclick = () => openReader(x, timeline);
     return b;
   }));
   const id = item.id || item.url;
+  for (const key of stringList('radarRead',1000)) wasRead.add(key);
   wasRead.delete(id);
   wasRead.add(id);
-  if (wasRead.size > 1000) wasRead.delete(wasRead.values().next().value);
+  while (wasRead.size > 1000) wasRead.delete(wasRead.values().next().value);
   write('radarRead', JSON.stringify([...wasRead]));
   for (const row of $('list').children) if (row.dataset.key === id) row.classList.add('seen');
   if (!fromHistory && location.protocol !== 'file:' && item.id) {
@@ -266,7 +279,7 @@ function endStory() {
     if (history.state?.radar) history.back();
     else history.replaceState(null, '', location.pathname + location.search);
   }
-  if (onlyUnread) render(false);
+  if (onlyUnread || $('sort').value==='personal' || insightFilter?.stats) render(false);
 }
 function followLink() {
   if (!location.hash.startsWith('#tin/')) {
@@ -355,7 +368,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 // Backup is local and additive. Avoid importing arbitrary HTML, URLs or executable content.
 const publishers = new Map([
-  ['Hugging Face','huggingface.co'], ['Microsoft Research','microsoft.com'], ['Intel','newsroom.intel.com'],
+  ['Hugging Face','huggingface.co'], ['Microsoft Research','microsoft.com'], ['Intel','ir.intel.com'],
   ['Meta AI','about.fb.com'], ['TSMC','pr.tsmc.com'], ['Mistral AI','mistral.ai'], ['arXiv','arxiv.org'],
   ['Anthropic','anthropic.com'], ['OpenAI','openai.com'],
   ['Google DeepMind','deepmind.google'], ['AMD','ir.amd.com'],

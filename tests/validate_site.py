@@ -12,6 +12,10 @@ assert len(ids) == len(rows) >= 10
 assert len({x['url'] for x in rows}) == len(rows)
 assert {'AI','Chip'} == {tag for x in rows for tag in x['tags']}
 for x in rows:
+    if 'english' in x:
+        pair = x['english']
+        assert x['originalLang']=='en' and pair['title'].strip()
+        assert len(pair['summary'])==len(x['summary']) and all(line.strip() for line in pair['summary'])
     assert x['event'] in ids and re.fullmatch('[0-9a-f]{16}', x['id'])
     assert x['date'] <= edition['updated']
     assert x['vi'] and x['originalLang'] in ['vi','en']
@@ -22,7 +26,7 @@ for x in rows:
 markup = (site / 'index.html').read_text(encoding='utf8')
 elements = re.findall(r'\bid="([^"]+)"', markup)
 assert len(set(elements)) == len(elements)
-for filename in ['daily.js','reader.js']:
+for filename in ['daily.js','reader.js','personal.js']:
     for ident in re.findall(r"\$\('([^']+)'\)", (site / filename).read_text(encoding='utf8')):
         assert ident in elements, ident
 for asset in re.findall(r'(?:src|href)="(?!#)([^"]+)"', markup):

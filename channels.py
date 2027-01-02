@@ -8,11 +8,11 @@ from extract import plain
 CHANNELS = {
     'Hugging Face': 'https://huggingface.co/blog/feed.xml',
     'Microsoft Research': 'https://www.microsoft.com/en-us/research/feed/',
-    'Meta AI': 'https://about.fb.com/news/category/technologies/artificial-intelligence/feed/',
+    'Meta AI': 'https://about.fb.com/feed/',
     'Mistral AI': 'https://mistral.ai/news/',
     'arXiv': 'https://rss.arxiv.org/rss/cs.AI',
-    'Intel': 'https://newsroom.intel.com/feed/',
-    'TSMC': 'https://pr.tsmc.com/english',
+    'Intel': 'https://ir.intel.com/news-events/press-releases/rss',
+    'TSMC': 'https://pr.tsmc.com/english/latest-news',
 }
 INDEX = {'TSMC': r'/english/news/\d+/?', 'Mistral AI': r'/news/[\w-]+/?'}
 
@@ -42,6 +42,7 @@ def index_items(name, raw, download):
             page = lxml.html.fromstring(raw_article.decode('utf8', 'replace'))
             titles = page.xpath('//meta[@property="og:title"]/@content|//h1/text()|//title/text()')
             dates = page.xpath('//meta[@property="article:published_time"]/@content|//time/@datetime')
+            dates = [d for d in dates if re.match(r'20\d{2}-', d)]
             if not dates:
                 dates = re.findall(r'"datePublished"\s*:\s*"([^"]+)"', page.text_content())
             if not dates:

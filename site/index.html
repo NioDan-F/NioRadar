@@ -18,6 +18,7 @@
   <script defer src="news.js"></script>
   <script defer src="radar.js"></script>
   <script defer src="reader.js"></script>
+  <script defer src="personal.js"></script>
   <script defer src="daily.js"></script>
 </head>
 <body>
@@ -118,18 +119,21 @@
             </label>
             <label class="pick"><svg><use href="#i-sort"/></svg><span id="order"></span><svg class="chevron"><use href="#i-down"/></svg>
               <select id="sort" aria-label="Sắp xếp">
-                <option value="hot">Nóng nhất</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option>
+                <option value="hot">Nóng nhất</option><option value="personal">Dành cho bạn</option><option value="new">Mới nhất</option><option value="old">Cũ nhất</option>
               </select>
             </label>
           </div>
         </div>
         <div class="quick" role="group" aria-label="Lọc nhanh">
+          <button id="forYou" aria-pressed="false">Dành cho bạn</button>
+          <button id="dayTrends" aria-haspopup="dialog">Xu hướng 24 giờ</button>
+          <button id="stats" aria-haspopup="dialog">Thống kê</button>
           <button id="sinceVisit" aria-pressed="false" hidden>Từ lần trước</button>
           <select id="company" aria-label="Lọc theo công ty">
             <option value="">Công ty</option>
             <option>OpenAI</option><option>Anthropic</option><option>Google</option>
             <option>NVIDIA</option><option>AMD</option><option>Intel</option>
-            <option>TSMC</option><option>Microsoft</option><option>Apple</option>
+            <option>TSMC</option><option>Microsoft</option><option>Apple</option><option>Meta</option><option>Mistral</option><option>Hugging Face</option>
           </select>
           <button id="today" aria-pressed="false">Hôm nay</button>
           <button id="unread" aria-pressed="false">Chưa đọc</button>
@@ -162,6 +166,12 @@
     <button id="backTop" hidden aria-label="Về đầu trang"><svg><use href="#i-arrow"/></svg></button>
     <footer><span>NioRadar · AI &amp; Bán dẫn</span><span>Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</span></footer>
   </main>
+  <dialog id="insights" aria-labelledby="insightTitle">
+    <div class="reader-top"><span id="insightTitle"></span>
+      <button class="icon" id="closeInsights" aria-label="Đóng" autofocus><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="scroll" id="insightContent"></div>
+  </dialog>
   <dialog id="brief" aria-labelledby="briefTitle">
     <div class="reader-top">
       <span><svg><use href="#i-hot"/></svg><span id="briefTitle"></span></span>
@@ -169,6 +179,7 @@
     </div>
     <div class="scroll" tabindex="0">
       <p id="briefDate"></p>
+      <div class="audioTools"><button id="listenBrief">Nghe điểm tin</button><span role="status" id="briefAudio"></span></div>
       <div id="briefList"></div>
     </div>
   </dialog>
@@ -196,6 +207,7 @@
     <div id="readerBody" tabindex="0" role="region" aria-label="Nội dung tóm tắt">
       <div class="meta" id="readerMeta"></div>
       <h2 id="readerTitle"></h2>
+      <div class="audioTools"><button id="bilingual" hidden>English</button><button id="listen">Nghe bài</button><span id="audioNote" role="status"></span></div>
       <p id="intro"></p>
       <div id="details">
         <h3>Những điểm chính</h3>
@@ -205,7 +217,7 @@
       <a id="translatedArticle" target="_blank" rel="noopener noreferrer" hidden>
         <svg><use href="#i-earth"/></svg> Xem toàn bài bằng Google Dịch <svg><use href="#i-external"/></svg>
       </a>
-      <div id="related" hidden><h3>Cùng sự kiện</h3><div id="otherReports"></div></div>
+      <div id="related" hidden><h3>Diễn biến cùng sự kiện</h3><div id="otherReports"></div></div>
       <div id="readerStatus" role="status" hidden></div>
     </div>
     <div class="reader-bottom">

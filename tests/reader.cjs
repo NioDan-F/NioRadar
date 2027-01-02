@@ -31,7 +31,12 @@ async function test(browser, url, server) {
   await p.selectOption('#company','Google');
   assert.ok(await p.evaluate(()=>results.every(x=>brands.Google.test(searchable(x)))));
   await p.selectOption('#company','');
-  await p.evaluate(()=>localStorage.setItem('radarPrevious',JSON.stringify(feed.slice(1).map(x=>x.id))));
+  await p.evaluate(()=>{
+    sessionStorage.removeItem('radarVisit');
+    localStorage.setItem('radarPrevious',JSON.stringify(feed.slice(1).map(x=>x.id)));
+  });
+  await p.reload();
+  await view('#sinceVisit');
   await p.reload();
   await click('#sinceVisit');
   assert.ok(await p.evaluate(()=>results.length===1 && results[0].id===feed[0].id));
@@ -41,6 +46,12 @@ async function test(browser, url, server) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'overflow '+width);
   }
   await p.setViewportSize({width:390,height:810});
+  await click('#forYou');
+  assert.equal(await p.inputValue('#sort'),'personal');
+  await click('#forYou');
+  await click('#dayTrends');
+  assert.match(await label('#insightTitle'),/24 giờ/);
+  await click('#closeInsights');
   await click('#openBrief');
   await view('#briefList button');
   const size = await p.locator('#briefList button').count();
@@ -62,6 +73,18 @@ async function test(browser, url, server) {
   }
   await closeReader();
   await click('#closeBrief');
+  await click('#stats');
+  assert.match(await label('.metric'),/^[1-9]/);
+  await click('#closeInsights');
+  const other = await context.newPage();
+  await other.goto(url);
+  const readId = await other.evaluate(()=>{
+    const x = feed.find(x=>!wasRead.has(x.id));
+    openReader(x);
+    return x.id;
+  });
+  await p.waitForFunction(id=>wasRead.has(id),readId);
+  await other.close();
   await click('#saved');
   assert.equal(await label('.headline'),first);
   await p.reload();
@@ -108,11 +131,18 @@ async function test(browser, url, server) {
   assert.ok(await p.evaluate(()=>results.length>0 && results.every(x=>x.tags.includes('Chip'))));
   await click('[data-topic=""]');
   await p.selectOption('#lang','en');
-  assert.ok(await p.evaluate(()=>results.length===feed.filter(x=>x.originalLang==="en").length && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
-  const translatedStory = await p.evaluate(() => results.find(x=>x.source !== 'ExtremeTech')?.url);
+  assert.ok(await p.evaluate(()=>results.length===distinctEvents(feed.filter(x=>x.originalLang==='en')).length && results.every(hasSummary) && results.every(x=>x.originalLang==='en')));
+  const translatedStory = await p.evaluate(() => results.find(x=>x.english && x.source !== 'ExtremeTech')?.url);
   if (translatedStory) {
     await p.evaluate(url=>openReader(results.find(x=>x.url===url)), translatedStory);
     await view('#translatedArticle');
+    const vi = await label('#readerTitle');
+    await click('#bilingual');
+    assert.equal(await label('#readerTitle'),await p.evaluate(()=>openStory.english.title));
+    await click('#bilingual');
+    assert.equal(await label('#readerTitle'),vi);
+    await click('#listen');
+    assert.ok(await p.evaluate(()=>$('audioNote').textContent || $('listen').textContent==='Dừng đọc'));
     const tr = new URL(await p.locator('#translatedArticle').getAttribute('href'));
     assert.equal(tr.host,'translate.google.com');
     assert.equal(tr.searchParams.get('tl'),'vi');

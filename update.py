@@ -166,14 +166,16 @@ def read_feed(spec, now, previous):
             tags = tags_for(title)
             if name in ('Intel', 'TSMC') and 'Chip' not in tags:
                 tags.append('Chip')
-            if name == 'Microsoft Research' and not tags:
+            if name in ('Microsoft Research','Meta AI') and not tags:
                 tags = tags_for(intro(entry.findtext('description')))
-            if name in OFFICIAL and name not in ('AMD','Intel','TSMC','Microsoft Research') and 'AI' not in tags:
+            if name in OFFICIAL and name not in ('AMD','Intel','TSMC','Microsoft Research','Meta AI') and 'AI' not in tags:
                 tags.append('AI')
             if not tags and name in ('TechCrunch', 'NVIDIA', 'Semiconductor Engineering'):
                 tags = tags_for(intro(entry.findtext('description')))
                 if name == 'Semiconductor Engineering' and not tags:
                     tags = ['Chip']
+            if name == 'Meta AI' and not tags and re.search(r'\b(?:Llama|Meta AI)\b', title):
+                tags.append('AI')
             if not tags or not valid_link(link, host) or not 0 <= now - date <= 30 * DAY:
                 continue
             if not title or re.search(r'\b(deals?|save \$|saving \$|discount|giveaway)\b', title, re.I):

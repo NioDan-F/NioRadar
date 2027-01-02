@@ -282,6 +282,7 @@ function openReader(item, queue = results, fromHistory = false) {
     $('translatedArticle').removeAttribute('href');
     if (translated) $('attribution').textContent += ' Để xem toàn bài bằng tiếng Việt, hãy mở bài gốc và chọn Dịch trong trình duyệt.';
   }
+  readerTools(item);
   $('original').href = item.url;
   $('original').querySelector('span').textContent = 'Đọc toàn bài' + (translated ? ' (tiếng Anh)' : '');
   $('original').title = 'Mở bài gốc tại ' + publisher(item.source);
@@ -329,7 +330,7 @@ function byHeat(a, b) {
 const positions = [[123, -84], [-139, -42], [56, 86], [-94, 99], [165, 44]];
 function setupFeature() {
   const display = !inSaved && !topic && !source && !keyword && !$('query').value.trim()
-    && !sinceVisit && !$('company').value && !onlyToday && !onlyUnread && !following && results.length > 0;
+    && !insightFilter && $('sort').value!=='personal' && !sinceVisit && !$('company').value && !onlyToday && !onlyUnread && !following && results.length > 0;
   $('spotlight').hidden = !display;
   if (!display) return;
   highlights = dailyHighlights(results);
@@ -493,17 +494,20 @@ function render(resetLimit = true) {
   const q = normalize($('query').value.trim());
   const lang = $('lang').value;
   const sort = $('sort').value;
-  const matching = (inSaved ? saved : feed).filter(x => {
+  const catalog = insightFilter?.stats ? stories([...feed,...saved]) : inSaved ? saved : feed;
+  const matching = catalog.filter(x => {
     const age = currentDay() - localDay(x.date);
     return (!lang || lang === (x.originalLang || (x.vi ? 'vi' : 'en'))) && (!topic || x.tags.includes(topic))
       && (!source || x.source === source) && (!keyword || (age >= 0 && age < 7 && mentions(x.title, keyword)))
       && (!q || searchable(x).includes(q)) && quickMatch(x);
   });
   results = matching;
+  if (sort === 'personal') results = recommend(results);
   if (sort === 'old') results.reverse();
   if (sort === 'hot') results.sort(byHeat);
-  if (sort === 'hot' && !inSaved && !source && !q && !keyword && !following) results = distinctEvents(results);
-  $('hotNote').hidden = sort !== 'hot' || !results.length || inSaved;
+  if (['hot','personal'].includes(sort) && !insightFilter && !inSaved && !source && !q && !keyword && !following) results = distinctEvents(results);
+  $('hotNote').textContent = sort==='personal' ? 'Ưu tiên chủ đề đã đọc, từ khóa theo dõi và bài chưa đọc' : 'Xếp theo độ mới và số nguồn';
+  $('hotNote').hidden = !['hot','personal'].includes(sort) || !results.length || inSaved;
   paintQuickFilters();
   $('refresh').hidden = inSaved;
   $('archive').hidden = !inSaved;
@@ -518,11 +522,12 @@ function render(resetLimit = true) {
   paintSavedCount();
   for (const b of $('topics').children) b.setAttribute('aria-pressed', b.dataset.topic === topic);
   $('language').textContent = lang ? $('lang').selectedOptions[0].text : 'Nguồn gốc';
-  $('order').textContent = $('sort').selectedOptions[0].text;
+  $('order').textContent = sort==='personal' ? 'Gợi ý' : $('sort').selectedOptions[0].text;
   $('lang').parentNode.classList.toggle('changed', !!lang);
   $('sort').parentNode.classList.toggle('changed', sort !== 'hot');
   $('sort').parentNode.querySelector('use').setAttribute('href', sort === 'hot' ? '#i-hot' : '#i-sort');
   $('active').replaceChildren();
+  if (insightFilter) activeFilter(insightFilter.key+(insightFilter.stats?' · Đã đọc':' · 24 giờ'),()=>insightFilter=null);
   if (following) activeFilter('Theo dõi: ' + watched.join(', '), () => following = false);
   if (source) activeFilter(source, () => source = '');
   if (keyword) activeFilter(keyword + ' · 7 ngày', () => {
@@ -584,6 +589,7 @@ function changeLanguage(value) {
   if (!inSaved) write('radarOrigin', value);
 }
 function resetFilters(persist = true) {
+  insightFilter = null;
   $('company').value = '';
   sinceVisit = onlyToday = onlyUnread = following = false;
   topic = source = keyword = $('query').value = '';
@@ -598,6 +604,7 @@ function jump() {
 function navigate(bookmarksMode) {
   inSaved = bookmarksMode;
   $('lang').value = bookmarksMode ? '' : preferredLanguage();
+  insightFilter = null;
   $('company').value = '';
   sinceVisit = onlyToday = onlyUnread = following = false;
   topic = source = keyword = $('query').value = '';

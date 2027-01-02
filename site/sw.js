@@ -8,7 +8,7 @@ const absolute = path => new URL(path, base).href;
 const assets = new Set([
   './', 'index.html', 'app.webmanifest', 'style.css', 'mark.svg',
   'app-192.png', 'app-512.png', 'fonts/inter-400.woff2', 'fonts/inter-700.woff2',
-  'radar.js', 'reader.js', 'daily.js', 'news.js',
+  'radar.js', 'reader.js', 'personal.js', 'daily.js', 'news.js',
 ].map(absolute));
 
 self.addEventListener('install', event => {
