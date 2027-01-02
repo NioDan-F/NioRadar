@@ -282,6 +282,7 @@ function openReader(item, queue = results, fromHistory = false) {
     $('translatedArticle').removeAttribute('href');
     if (translated) $('attribution').textContent += ' Để xem toàn bài bằng tiếng Việt, hãy mở bài gốc và chọn Dịch trong trình duyệt.';
   }
+  if (item.source === 'arXiv') $('attribution').textContent += ' Đây là bản thảo nghiên cứu, có thể chưa qua phản biện.';
   readerTools(item);
   $('original').href = item.url;
   $('original').querySelector('span').textContent = 'Đọc toàn bài' + (translated ? ' (tiếng Anh)' : '');

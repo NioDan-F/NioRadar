@@ -57,3 +57,8 @@ class TranslationTests(unittest.TestCase):
         self.assertTrue(usable_translation(original, title))
         self.assertEqual(translate_headline(original + ' for research', 'other'), 'other')
         self.assertEqual(translate_headline('Gemini: A frontier unknown model', 'other'), 'other')
+
+    def test_model_and_chip_terms_require_original_context(self):
+        self.assertEqual(clean_vi('Nút quá trình mới', 'A new process node'), 'Tiến trình sản xuất mới')
+        self.assertEqual(clean_vi('Nút xử lý mới', 'A new button'), 'Nút xử lý mới')
+        self.assertEqual(clean_vi('Cửa sổ bối cảnh dài', 'A long context window'), 'Cửa sổ ngữ cảnh dài')

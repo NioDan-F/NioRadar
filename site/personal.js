@@ -160,7 +160,8 @@ function readerTools(item) {
     $('readerTitle').textContent = data.title;
     $('intro').textContent = data.summary[0];
     $('points').replaceChildren(...data.summary.slice(1).map(s=>node('li','',s)));
-    $('attribution').textContent = english ? 'Trích đoạn tiếng Anh từ '+item.source : attribution;
+    $('attribution').textContent = english ? 'Trích đoạn tiếng Anh từ '+item.source+
+      (item.source==='arXiv' ? ' · Bản thảo có thể chưa qua phản biện.' : '') : attribution;
     for (const id of ['readerTitle','intro','points']) $(id).lang = english ? 'en' : 'vi';
   };
   for (const id of ['readerTitle','intro','points']) $(id).lang = 'vi';

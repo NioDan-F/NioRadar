@@ -32,7 +32,7 @@ const brands = {
   NVIDIA: /\b(nvidia|geforce|cuda)\b/,
   AMD: /\b(amd|ryzen|radeon|epyc)\b/,
   Intel: /\b(intel|xeon)\b/,
-  TSMC: /\btsmc\b/,
+  TSMC: /\b(tsmc|taiwan semiconductor manufacturing)\b/,
   Microsoft: /\b(microsoft|azure|copilot)\b/,
   Apple: /\b(apple|iphone|macbook|ipad)\b/
 };

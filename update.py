@@ -40,7 +40,7 @@ COVERAGE = [
     'https://news.google.com/rss/search?q=%22tr%C3%AD+tu%E1%BB%87+nh%C3%A2n+t%E1%BA%A1o%22+OR+OpenAI+when:5d&hl=vi&gl=VN&ceid=VN:vi',
     'https://news.google.com/rss/search?q=%22b%C3%A1n+d%E1%BA%ABn%22+OR+%22vi+m%E1%BA%A1ch%22+OR+TSMC+when:7d&hl=vi&gl=VN&ceid=VN:vi',
 ]
-CHIP = re.compile(r'\b(chips?|chipset|vi mạch|bán dẫn|vi xử lý|bộ xử lý|gpus?|cpus?|npus?|tpus?|microchips?|cuda|rtx|asics?|fpgas?|quang khắc|bộ vi xử lý|tsmc|intel|amd|ryzen|dram|hbm|semiconductors?|snapdragon|geforce|risc-v|asml|nvidia|chiplets?|soc|card đồ họa|graphics cards?|hbm[234]e?|vram|wafer|lithography|finfet|ram ddr[45]|arm cortex|euv)\b', re.I)
+CHIP = re.compile(r'\b(chips?|chipset|vi mạch|bán dẫn|vi xử lý|bộ xử lý|gpus?|cpus?|npus?|tpus?|microchips?|cuda|rtx|asics?|fpgas?|quang khắc|bộ vi xử lý|tsmc|taiwan semiconductor manufacturing|intel|amd|ryzen|dram|hbm|semiconductors?|snapdragon|geforce|risc-v|asml|nvidia|chiplets?|soc|card đồ họa|graphics cards?|hbm[234]e?|vram|wafer|lithography|finfet|ram ddr[45]|arm cortex|euv)\b', re.I)
 AI = re.compile(r'\b(trí tuệ nhân tạo|artificial intelligence|openai|chatgpt|gpt|llms?|gemini|claude|anthropic|deepseek|machine learning|học máy|grok|copilot|deep learning|trí tuệ tạo sinh|chatbots?|xai|deepmind|codex|mistral|perplexity|gpt-?[345]|agentic)\b', re.I)
 
 
@@ -341,6 +341,12 @@ def build():
     print('Latest article age (hours):', round((now - newest) / 3600, 1))
     for name in OFFICIAL:
         print(name, 'in edition:', sum(x['source'] == name for x in unique))
+    for company,pattern in [('TSMC', r'\b(?:TSMC|Taiwan Semiconductor Manufacturing)\b'),
+                            ('Intel', r'\bIntel\b')]:
+        reports = [x for x in unique if x['source'] != company
+                   and re.search(pattern, ' '.join([x['title'], *x['summary']]), re.I)]
+        print(company, 'covered by other outlets:', len(reports), 'articles,',
+              len({x['source'] for x in reports}), 'publishers')
     data = dict(updated=now, items=rank(unique, mentions, now))
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text('const news=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
