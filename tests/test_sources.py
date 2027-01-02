@@ -46,3 +46,16 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].findtext('title'), 'New Claude release')
         self.assertEqual(published(entries[0].findtext('pubDate')), published('2026-12-21T00:00:00Z'))
+
+    def test_deepmind_redirects_only_to_google_blog(self):
+        from update import allowed_redirect
+        origin = 'https://deepmind.google/blog/story/'
+        target = 'https://blog.google/technology/ai/story/'
+        self.assertTrue(allowed_redirect(origin, target))
+        self.assertTrue(allowed_redirect(origin, origin + 'more/'))
+        for bad in ['http://blog.google/news', 'https://blog.google.evil.invalid/news',
+                    'https://blog.google:444/news', 'https://guest@blog.google/news',
+                    'https://blog.google/']:
+            self.assertFalse(allowed_redirect(origin, bad))
+        self.assertFalse(allowed_redirect('https://vnexpress.net/story', target))
+        self.assertFalse(allowed_redirect(target, 'https://elsewhere.invalid/story'))

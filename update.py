@@ -52,11 +52,19 @@ def valid_link(link, host):
         return False
 
 
+def allowed_redirect(origin, destination):
+    host = urlsplit(origin).hostname.removeprefix('www.')
+    if valid_link(destination, host):
+        return True
+    return (host == 'deepmind.google' and urlsplit(origin).path.startswith('/blog/')
+            and valid_link(destination, 'blog.google')
+            and urlsplit(destination).hostname == 'blog.google')
+
+
 class SameSiteRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        host = urlsplit(req.full_url).hostname.removeprefix('www.')
-        if not valid_link(newurl, host):
-            raise ValueError('Unexpected publisher redirect')
+        if not allowed_redirect(req.full_url, newurl):
+            raise ValueError('Unexpected publisher redirect to ' + str(urlsplit(newurl).hostname))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -114,10 +122,14 @@ def read_feed(spec, now, previous):
     for entry in entries:
         if name in OFFICIAL and attempts >= 8:
             break
+        link = ''
+        stage = 'metadata'
         try:
             title = plain(entry.findtext('title'))
             link = plain(entry.findtext('link'))
+            stage = 'date'
             date = published(entry.findtext('pubDate'))
+            stage = 'filter'
             tags = tags_for(title)
             if name in OFFICIAL and name != 'AMD' and 'AI' not in tags:
                 tags.append('AI')
@@ -136,20 +148,27 @@ def read_feed(spec, now, previous):
             if cached and cached.get('revision') == revision and len(cached.get('summary', [])) >= 3:
                 rows.append(dict(cached, tags=tags))
             else:
+                stage = 'RSS body'
                 content = entry.findtext('{http://purl.org/rss/1.0/modules/content/}encoded') or entry.findtext('{http://purl.org/dc/elements/1.1/}content')
                 body = paragraphs(content, fragment=True)
                 if len(body) < 2:
                     time.sleep(.4)
+                    stage = 'download'
                     article = download(link)
+                    stage = 'article body'
                     body = paragraphs(article, css)
                     if name in OFFICIAL and len(body) < 2:
                         body = paragraphs(article, '@main')
+                stage = 'summary'
                 summary = summarize(title, lead, body)
+                if not summary and name in OFFICIAL:
+                    print(name, 'insufficient summary:', len(body), 'paragraphs', link.split('?')[0])
                 if summary:
                     rows.append(dict(title=title, url=link, source=name, date=date, tags=tags,
                                      summary=summary, revision=revision, originalLang=language, vi=language == 'vi'))
         except Exception as err:
-            print(name, 'skip:', type(err).__name__, flush=True)
+            reason = plain(str(err)).split('?')[0][:120] if isinstance(err, ValueError) else getattr(err, 'code', '')
+            print(name, 'skip:', stage, type(err).__name__, reason, link.split('?')[0][:180], flush=True)
         if len(rows) >= feed_limit(name):
             break
     print(name, len(rows), flush=True)
@@ -183,7 +202,11 @@ def localize(rows):
     for item in foreign:
         headline = translations[item['title']]
         summary = list(dict.fromkeys(translations[line] for line in item['summary'] if usable_translation(line, translations[line])))
-        if len(summary) < 3 or not usable_translation(item['title'], headline):
+        title_ok = usable_translation(item['title'], headline)
+        if len(summary) < 3 or not title_ok:
+            if item['source'] in OFFICIAL:
+                print(item['source'], 'translation rejected: title', title_ok,
+                      'sentences', len(summary), item['url'].split('?')[0])
             continue
         item.update(title=headline, summary=summary, vi=True)
     return [r for r in rows if r['vi']]
