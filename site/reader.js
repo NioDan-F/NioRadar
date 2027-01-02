@@ -78,6 +78,7 @@ function bookmarks() {
 }
 
 let feed = typeof news === 'undefined' ? [] : stories(news.items);
+let edition = typeof news === 'undefined' ? {} : news;
 let updated = feed.length ? news.updated : 0;
 let saved = bookmarks();
 let openStory = null;
@@ -133,6 +134,7 @@ async function refresh(quiet = false) {
     const known = new Set(feed.map(x => x.url));
     const added = latest.filter(x => !known.has(x.url)).length;
     feed = latest;
+    edition = data;
     updated = data.updated;
     recordVisit();
     syncBookmarks();
@@ -250,6 +252,7 @@ function hasSummary(item) {
 function byline(item) {
   const meta = node('div', 'meta');
   meta.append(avatar(item.source), node('b', '', publisher(item.source)), timestamp(item.date));
+  if (item.edited) meta.append(node('em','ai','Đã sửa'));
   for (const tag of item.tags) {
     meta.append(tag === 'Chip' ? node('em', 'chip', 'Bán dẫn') : node('em', 'ai', 'AI'));
   }
@@ -283,6 +286,8 @@ function openReader(item, queue = results, fromHistory = false) {
     if (translated) $('attribution').textContent += ' Để xem toàn bài bằng tiếng Việt, hãy mở bài gốc và chọn Dịch trong trình duyệt.';
   }
   if (item.source === 'arXiv') $('attribution').textContent += ' Đây là bản thảo nghiên cứu, có thể chưa qua phản biện.';
+  if (item.excerptTitle) $('attribution').textContent += ' Tiêu đề được trích từ bản dịch nội dung.';
+  if (item.edited) $('attribution').textContent += ' Phát hiện thay đổi lúc '+formatTime(item.edited)+'.';
   readerTools(item);
   $('original').href = item.url;
   $('original').querySelector('span').textContent = 'Đọc toàn bài' + (translated ? ' (tiếng Anh)' : '');

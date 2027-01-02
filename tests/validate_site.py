@@ -26,7 +26,7 @@ for x in rows:
 markup = (site / 'index.html').read_text(encoding='utf8')
 elements = re.findall(r'\bid="([^"]+)"', markup)
 assert len(set(elements)) == len(elements)
-for filename in ['daily.js','reader.js','personal.js']:
+for filename in ['daily.js','reader.js','personal.js','discover.js']:
     for ident in re.findall(r"\$\('([^']+)'\)", (site / filename).read_text(encoding='utf8')):
         assert ident in elements, ident
 for asset in re.findall(r'(?:src|href)="(?!#)([^"]+)"', markup):

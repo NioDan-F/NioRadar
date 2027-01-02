@@ -323,7 +323,9 @@ window.addEventListener('scroll', () => { $('backTop').hidden = window.scrollY <
 
 function editionStatus() {
   const status = $('editionStatus');
-  const stale = updated && Date.now() / 1000 - updated > 12 * 3600;
+  const trigger = {schedule:'Theo lịch',push:'Sau thay đổi mã',workflow_dispatch:'Chạy thủ công'};
+  $('editionClock').textContent = updated ? 'Kiểm tra nguồn lúc '+formatTime(updated)+' · '+(trigger[edition.trigger]||'Bản lưu')+' · Lịch dự kiến mỗi 2 giờ, phút 17 của giờ lẻ (VN)' : '';
+  const stale = updated && Date.now() / 1000 - updated > 3 * 3600;
   const quiet = feed.length && Date.now() / 1000 - feed[0].date > day;
   status.hidden = navigator.onLine && !stale && !quiet;
   if (navigator.onLine && quiet && !stale) {
@@ -331,7 +333,7 @@ function editionStatus() {
     return;
   }
   status.textContent = navigator.onLine
-    ? 'Bản tin đã hơn 12 giờ chưa cập nhật. Nhấn Làm mới để kiểm tra.'
+    ? 'Bản tin đã hơn 3 giờ chưa cập nhật. Nhấn Làm mới để kiểm tra.'
     : 'Đang ngoại tuyến. Bạn vẫn có thể đọc tóm tắt và các bài đã lưu.';
 }
 const briefSlot = () => Math.floor((Date.now() / 3600000 + 7) / 6);

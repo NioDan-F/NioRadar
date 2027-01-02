@@ -28,6 +28,20 @@ async function test(browser, url, server) {
   assert.ok(info.complete);
   assert.equal(parseInt(await label('#count')),info.groups);
   console.log('Edition',info);
+  if (await p.evaluate(()=>!!edition.catalog)) {
+    for (const section of ['tools','repos','models','week']) {
+      await click('#explore [data-section="'+section+'"]');
+      await view('#discoverTitle');
+      assert.ok(await p.evaluate(()=>document.querySelector('#discoverItems').scrollWidth <= document.querySelector('#discoverItems').clientWidth+1));
+      if (section==='tools') assert.ok(await p.locator('#discoverItems a').count()>=5);
+      if (section==='week' && await p.locator('#discoverItems button').count()) {
+        await click('#discoverItems button');
+        await view('#readerTitle');
+        await closeReader();
+      }
+      await click('#closeDiscover');
+    }
+  }
   await p.selectOption('#company','Google');
   assert.ok(await p.evaluate(()=>results.every(x=>brands.Google.test(searchable(x)))));
   await p.selectOption('#company','');

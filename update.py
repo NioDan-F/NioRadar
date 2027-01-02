@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from translate import translate, usable_translation, translate_headline
 from extract import plain, paragraphs, summarize
 from ranking import rank
+from discover import collect, week
 from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
 
 OUTPUT = Path(__file__).parent / 'site/news.js'
@@ -349,15 +350,19 @@ def edition_report(groups, live, final, now):
 
 def build():
     now = int(time.time())
+    old_catalog = {}
     previous = load_edition(OUTPUT.read_text(encoding='utf8')) if OUTPUT.exists() else {}
     if os.getenv('GITHUB_ACTIONS') == 'true':
         try:
-            deployed = load_edition(download('https://niodan-f.github.io/NioRadar/news.js').decode())
+            last = download('https://niodan-f.github.io/NioRadar/news.js').decode()
+            deployed = load_edition(last)
+            old_catalog = json.loads(last.removeprefix('const news=')).get('catalog',{})
             # Prefer the published version and its body check timestamp.
             previous.update(deployed)
         except Exception as err:
             print('No published cache:', type(err).__name__)
     with cf.ThreadPoolExecutor(max_workers=8) as pool:
+        catalog = pool.submit(collect,download,now,old_catalog)
         signals = [pool.submit(coverage, url) for url in COVERAGE]
         groups = list(pool.map(lambda f: read_feed(f, now, previous), FEEDS))
         mentions = [r for task in signals for r in task.result()]
@@ -406,6 +411,8 @@ def build():
         print(company, 'covered by other outlets:', len(reports), 'articles,',
               len({x['source'] for x in reports}), 'publishers')
     data = dict(updated=now, items=rank(unique, mentions, now))
+    data.update(catalog=catalog.result(), week=week(data['items'],now),
+                trigger=os.getenv('GITHUB_EVENT_NAME','local'))
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text('const news=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
     temp.replace(OUTPUT)

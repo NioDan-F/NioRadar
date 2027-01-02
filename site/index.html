@@ -19,6 +19,7 @@
   <script defer src="radar.js"></script>
   <script defer src="reader.js"></script>
   <script defer src="personal.js"></script>
+  <script defer src="discover.js"></script>
   <script defer src="daily.js"></script>
 </head>
 <body>
@@ -89,6 +90,12 @@
         </div>
       </div>
     </section>
+    <div id="explore" class="panel" role="group" aria-label="Khám phá">
+      <button data-section="week" aria-haspopup="dialog"><svg><use href="#i-trend"/></svg>Tổng kết tuần</button>
+      <button data-section="tools" aria-haspopup="dialog"><svg><use href="#i-grid"/></svg>Công cụ miễn phí</button>
+      <button data-section="models" aria-haspopup="dialog"><svg><use href="#i-ai"/></svg>Mô hình mới</button>
+      <button data-section="repos" aria-haspopup="dialog"><svg><use href="#i-layers"/></svg>GitHub AI</button>
+    </div>
     <div class="layout">
       <section id="stream" aria-labelledby="heading" tabindex="-1">
         <div class="section-title">
@@ -164,8 +171,15 @@
     </div>
     <noscript>Bật JavaScript để đọc bản tin NioRadar.</noscript>
     <button id="backTop" hidden aria-label="Về đầu trang"><svg><use href="#i-arrow"/></svg></button>
+    <p id="editionClock"></p>
     <footer><span>NioRadar · AI &amp; Bán dẫn</span><span>Giờ Việt Nam · Bài đã lưu nằm trên trình duyệt này</span></footer>
   </main>
+  <dialog id="discover" aria-labelledby="discoverTitle">
+    <div class="reader-top"><span id="discoverTitle"></span>
+      <button class="icon" id="closeDiscover" aria-label="Đóng" autofocus><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="discoverItems" class="scroll" tabindex="0"></div>
+  </dialog>
   <dialog id="insights" aria-labelledby="insightTitle">
     <div class="reader-top"><span id="insightTitle"></span>
       <button class="icon" id="closeInsights" aria-label="Đóng" autofocus><svg><use href="#i-close"/></svg></button>

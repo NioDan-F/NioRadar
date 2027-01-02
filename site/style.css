@@ -504,3 +504,21 @@ button:disabled {opacity:.45;cursor:default}
 .audioTools button:hover {box-shadow:inset 0 0 0 1px var(--bright)}
 #otherReports {border-left:2px solid var(--line);padding-left:14px}
 .currentEvent {font-size:13px;color:var(--accent);padding:10px 0;font-weight:700}
+#explore {display:grid;grid-template-columns:repeat(4,1fr);padding:6px;gap:4px;margin-top:18px}
+#explore button {border-radius:12px;min-height:42px;font-size:13px;letter-spacing:-.15px;padding:6px}
+#explore svg {color:var(--accent);width:17px;height:17px;flex:none}
+#explore button:hover,#explore button:focus-visible {color:var(--accent);background:var(--mint)}
+#discover {padding:0;max-height:88dvh;width:min(94vw,660px);overflow:hidden}
+#discover[open] {display:flex;flex-direction:column}
+#discoverItems {padding:18px clamp(15px,4vw,30px) 24px}
+#editionClock,.caption,.discoverRow span {font-size:13px;color:var(--muted);line-height:1.6}
+.caption {margin-bottom:10px}
+.discoverRow {display:flex;align-items:stretch;flex-direction:column;text-align:left;width:100%;gap:6px;padding:16px 0;text-decoration:none;font-weight:400;color:var(--ink);overflow-wrap:anywhere}
+.discoverRow+.discoverRow {border-top:1px solid var(--line)}
+.discoverRow strong {font-size:16px;line-height:1.4}
+.discoverRow small,.discoverRow:hover strong {color:var(--accent)}
+.weekStats {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.weekStats div {display:grid;gap:2px;padding:12px;background:var(--mint);color:var(--accent);font-size:12px;border-radius:12px}
+.weekStats strong {font-size:24px}
+#editionClock {font-size:12px;margin:12px 0}
+@media(max-width:690px){#explore {grid-template-columns:repeat(2,1fr);gap:2px}#explore button {justify-content:flex-start;font-size:12px;gap:6px;min-height:36px}#explore svg {width:14px;height:14px}}
