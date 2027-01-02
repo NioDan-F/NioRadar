@@ -162,3 +162,27 @@ def translate(lines):
                                   max_decoding_length=210, repetition_penalty=1.04)
     return {source: clean_vi(encoder.decode(out.hypotheses[0]), source, names)
             for source, (_, names), out in zip(unique, masked, batch)}
+
+
+# Product announcements often use a name and version followed by a short subtitle.
+# Translate only known complete subtitles, preserving the exact product name.
+MODEL_TYPES = {
+    'decision': 'ra quyết định',
+    'reasoning': 'suy luận',
+    'language': 'ngôn ngữ',
+    'multimodal': 'đa phương thức',
+    'ai': 'AI',
+}
+
+
+def translate_headline(original, candidate):
+    match = re.fullmatch(
+        r'((?:Gemini|Claude|GPT|Lyria|Veo|Gemma)[\w .-]{0,50}):\s+'
+        r'[Aa] frontier ([a-zA-Z]+) model[.]?', original)
+    if match:
+        product, kind = match.groups()
+        if kind.lower() in MODEL_TYPES:
+            title = f'{product}: Mô hình {MODEL_TYPES[kind.lower()]} tiên tiến'
+            if usable_translation(original, title):
+                return title
+    return candidate

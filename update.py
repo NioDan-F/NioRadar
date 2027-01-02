@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from translate import translate, usable_translation
+from translate import translate, usable_translation, translate_headline
 from extract import plain, paragraphs, summarize
 from ranking import rank
 from sources import OFFICIAL, newsroom, EXTRA_FEEDS, feed_limit, decode_payload
@@ -200,7 +200,7 @@ def localize(rows):
         print('Translation unavailable, retaining Vietnamese edition:', type(err).__name__, flush=True)
         return [x for x in rows if x['vi']]
     for item in foreign:
-        headline = translations[item['title']]
+        headline = translate_headline(item["title"], translations[item["title"]])
         summary = list(dict.fromkeys(translations[line] for line in item['summary'] if usable_translation(line, translations[line])))
         title_ok = usable_translation(item['title'], headline)
         if len(summary) < 3 or not title_ok:

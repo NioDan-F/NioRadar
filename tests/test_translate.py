@@ -47,3 +47,13 @@ class TranslationTests(unittest.TestCase):
         ]:
             with self.subTest(result=result):
                 self.assertFalse(usable_translation(source, result))
+
+
+    def test_product_subtitles_preserve_exact_names_and_versions(self):
+        from translate import translate_headline
+        original = 'Gemini Decision 2: A frontier decision model'
+        title = translate_headline(original, 'Mô hình quyết định')
+        self.assertEqual(title, 'Gemini Decision 2: Mô hình ra quyết định tiên tiến')
+        self.assertTrue(usable_translation(original, title))
+        self.assertEqual(translate_headline(original + ' for research', 'other'), 'other')
+        self.assertEqual(translate_headline('Gemini: A frontier unknown model', 'other'), 'other')
